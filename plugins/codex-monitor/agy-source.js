@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { iso, text } from './session-common.js'
 import { message, pageEvents, previewError } from './conversation.js'
+import { fileStamp, sqliteStamp } from './stat-cache.js'
 
 // Google Antigravity (`agy`) keeps a summary index plus one SQLite trajectory per
 // conversation under ~/.gemini/antigravity. Everything here is read-only: no hub
@@ -153,27 +154,54 @@ export function createAgySource(options = {}) {
   const home = options.agyHome || join(homedir(), '.gemini', 'antigravity')
   const summaryPath = join(home, 'conversation_summaries.db')
   const isAlive = options.isAlive || ((pid) => { try { process.kill(pid, 0); return true } catch { return false } })
+  const stampOptions = options.racyWindowMs !== undefined ? { racyWindowMs: options.racyWindowMs } : undefined
   const details = new Map()
   const completions = new Map()
+  const hubPidCache = new Map()
+  let summaryCache = null
+  let daemonDirCache = null
   let sourceStatus = { status: 'loading', count: 0, errors: [] }
 
   async function hubAlive() {
-    let files = []
-    try { files = await readdir(join(home, 'daemon'), { withFileTypes: true }) }
-    catch (error) { if (error.code === 'ENOENT') return false; throw error }
-    for (const file of files) {
-      if (!file.isFile() || !/^hub_\d+\.json$/.test(file.name)) continue
-      try {
-        const path = join(home, 'daemon', file.name)
-        if ((await stat(path)).size > 16 * 1024) continue
-        const pid = JSON.parse(await readFile(path, 'utf8'))?.pid
-        if (Number.isInteger(pid) && pid > 0 && isAlive(pid)) return true
-      } catch { /* A hub can remove or rewrite its registration while starting or exiting. */ }
+    const daemonDir = join(home, 'daemon')
+    const dirStamp = await fileStamp(daemonDir, stampOptions)
+    if (!dirStamp.exists) { daemonDirCache = null; hubPidCache.clear(); return false }
+    let names
+    if (daemonDirCache && daemonDirCache.stamp === dirStamp.stamp) {
+      names = daemonDirCache.names
+    } else {
+      let files = []
+      try { files = await readdir(daemonDir, { withFileTypes: true }) }
+      catch (error) { if (error.code === 'ENOENT') { daemonDirCache = null; hubPidCache.clear(); return false } throw error }
+      names = files.filter((file) => file.isFile() && /^hub_\d+\.json$/.test(file.name)).map((file) => file.name)
+      daemonDirCache = dirStamp.stable ? { stamp: dirStamp.stamp, names } : null
     }
-    return false
+    const present = new Set()
+    let alive = false
+    for (const name of names) {
+      const path = join(daemonDir, name)
+      present.add(path)
+      try {
+        const fStamp = await fileStamp(path, stampOptions)
+        if (!fStamp.exists || fStamp.info.size > 16384n) { hubPidCache.delete(path); continue }
+        let pid
+        const cached = hubPidCache.get(path)
+        if (cached && cached.stamp === fStamp.stamp) {
+          pid = cached.pid
+        } else {
+          pid = JSON.parse(await readFile(path, 'utf8'))?.pid
+          if (fStamp.stable) hubPidCache.set(path, { stamp: fStamp.stamp, pid })
+          else hubPidCache.delete(path)
+        }
+        if (Number.isInteger(pid) && pid > 0 && isAlive(pid)) { alive = true; break }
+      } catch { hubPidCache.delete(path) /* A hub can remove or rewrite its registration while starting or exiting. */ }
+    }
+    for (const cachedPath of hubPidCache.keys()) if (!present.has(cachedPath)) hubPidCache.delete(cachedPath)
+    return alive
   }
 
   function withSummary(read) {
+    options.onSummaryOpen?.()
     const db = new DatabaseSync(summaryPath, OPEN)
     try { return read(db) } finally { db.close() }
   }
@@ -240,12 +268,23 @@ export function createAgySource(options = {}) {
 
   return {
     async queryAll() {
-      if (!existsSync(summaryPath)) { sourceStatus = { status: 'empty', count: 0, errors: [] }; return [] }
-      const rows = withSummary((db) => {
-        const archived = archivedIds(db)
-        return db.prepare(`select ${SUMMARY_COLUMNS} from conversation_summaries where ${MAIN} order by last_modified_time desc`).all()
-          .filter((row) => UUID.test(row.conversation_id) && !archived.has(row.conversation_id))
-      })
+      const stamp = await sqliteStamp(summaryPath, stampOptions)
+      if (!stamp.exists) {
+        summaryCache = null; details.clear(); completions.clear()
+        sourceStatus = { status: 'empty', count: 0, errors: [] }
+        return []
+      }
+      let rows
+      if (summaryCache && summaryCache.stamp === stamp.stamp) {
+        rows = summaryCache.rows
+      } else {
+        rows = withSummary((db) => {
+          const archived = archivedIds(db)
+          return db.prepare(`select ${SUMMARY_COLUMNS} from conversation_summaries where ${MAIN} order by last_modified_time desc`).all()
+            .filter((row) => UUID.test(row.conversation_id) && !archived.has(row.conversation_id))
+        })
+        summaryCache = stamp.stable ? { stamp: stamp.stamp, rows } : null
+      }
       // Read liveness after the index so a hub that exits meanwhile is not reported as running.
       const alive = await hubAlive()
       let failures = 0

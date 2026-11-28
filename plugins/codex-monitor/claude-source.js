@@ -6,6 +6,7 @@ import { iso, text } from './session-common.js'
 import { contentText, readJsonlPage, previewError } from './conversation.js'
 import { claudeMessage } from './provider-conversation.js'
 import { readCompletionFile } from './completion-details.js'
+import { fileStamp } from './stat-cache.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_LOG_BYTES = 128 * 1024 * 1024
@@ -99,37 +100,100 @@ async function directory(path) {
 
 export function createClaudeSource(options = {}) {
   const home = options.claudeHome || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+  const stampOptions = options.racyWindowMs !== undefined ? { racyWindowMs: options.racyWindowMs } : undefined
   const cache = new Map(); const locations = new Map()
+  const projectEntriesCache = new Map()
+  const liveFileCache = new Map()
+  let projectsDirCache = null
+  let sessionsDirCache = null
   let sourceStatus = { status: 'loading', count: 0, errors: [] }
   const isAlive = options.isAlive || ((pid) => { try { process.kill(pid, 0); return true } catch { return false } })
 
   async function liveSessions() {
     const sessions = new Map()
-    for (const file of await directory(join(home, 'sessions'))) {
-      if (!file.isFile() || !/^\d+\.json$/.test(file.name)) continue
-      try {
-        const path = join(home, 'sessions', file.name)
-        if ((await stat(path)).size > 64 * 1024) continue
-        const row = JSON.parse(await readFile(path, 'utf8'))
-        if (UUID.test(row.sessionId) && Number.isInteger(row.pid) && row.pid > 0 && row.pid === Number(file.name.slice(0, -5)) && isAlive(row.pid)) sessions.set(row.sessionId, row)
-      } catch { /* A process can remove its descriptor while exiting. */ }
+    const sessionsDir = join(home, 'sessions')
+    const dirStamp = await fileStamp(sessionsDir, stampOptions)
+    if (!dirStamp.exists) { sessionsDirCache = null; liveFileCache.clear(); return sessions }
+    let names
+    if (sessionsDirCache && sessionsDirCache.stamp === dirStamp.stamp) {
+      names = sessionsDirCache.names
+    } else {
+      options.onDirRead?.('sessions')
+      names = (await directory(sessionsDir))
+        .filter((file) => file.isFile() && /^\d+\.json$/.test(file.name))
+        .map((file) => file.name)
+      sessionsDirCache = dirStamp.stable ? { stamp: dirStamp.stamp, names } : null
     }
+    const present = new Set()
+    for (const name of names) {
+      const path = join(sessionsDir, name)
+      present.add(path)
+      try {
+        const fStamp = await fileStamp(path, stampOptions)
+        if (!fStamp.exists || fStamp.info.size > 65536n) { liveFileCache.delete(path); continue }
+        let row
+        const cached = liveFileCache.get(path)
+        if (cached && cached.stamp === fStamp.stamp) {
+          row = cached.row
+        } else {
+          options.onLiveFileRead?.(path)
+          row = JSON.parse(await readFile(path, 'utf8'))
+          if (fStamp.stable) liveFileCache.set(path, { stamp: fStamp.stamp, row })
+          else liveFileCache.delete(path)
+        }
+        if (UUID.test(row.sessionId) && Number.isInteger(row.pid) && row.pid > 0 && row.pid === Number(name.slice(0, -5)) && isAlive(row.pid)) sessions.set(row.sessionId, row)
+      } catch { liveFileCache.delete(path) /* A process can remove its descriptor while exiting. */ }
+    }
+    for (const cachedPath of liveFileCache.keys()) if (!present.has(cachedPath)) liveFileCache.delete(cachedPath)
     return sessions
   }
 
   async function locate() {
     const next = new Map()
-    for (const project of await directory(join(home, 'projects'))) {
-      if (!project.isDirectory() || project.isSymbolicLink()) continue
-      const root = join(home, 'projects', project.name)
-      for (const file of await directory(root)) {
-        if (!file.isFile() || !file.name.endsWith('.jsonl') || !UUID.test(file.name.slice(0, -6))) continue
-        const id = file.name.slice(0, -6)
-        const path = join(root, file.name)
-        const info = await stat(path)
+    const projectsDir = join(home, 'projects')
+    const projectsStamp = await fileStamp(projectsDir, stampOptions)
+    if (!projectsStamp.exists) {
+      projectsDirCache = null; projectEntriesCache.clear(); locations.clear(); cache.clear()
+      return
+    }
+    let projectNames
+    if (projectsDirCache && projectsDirCache.stamp === projectsStamp.stamp) {
+      projectNames = projectsDirCache.names
+    } else {
+      options.onDirRead?.('projects')
+      projectNames = (await directory(projectsDir))
+        .filter((project) => project.isDirectory() && !project.isSymbolicLink())
+        .map((project) => project.name)
+      projectsDirCache = projectsStamp.stable ? { stamp: projectsStamp.stamp, names: projectNames } : null
+    }
+    const activeRoots = new Set()
+    for (const projectName of projectNames) {
+      const root = join(projectsDir, projectName)
+      activeRoots.add(root)
+      const rootStamp = await fileStamp(root, stampOptions)
+      if (!rootStamp.exists) { projectEntriesCache.delete(root); continue }
+      let fileNames
+      const cachedDir = projectEntriesCache.get(root)
+      if (cachedDir && cachedDir.stamp === rootStamp.stamp) {
+        fileNames = cachedDir.names
+      } else {
+        options.onDirRead?.(projectName)
+        fileNames = (await directory(root))
+          .filter((file) => file.isFile() && file.name.endsWith('.jsonl') && UUID.test(file.name.slice(0, -6)))
+          .map((file) => file.name)
+        if (rootStamp.stable) projectEntriesCache.set(root, { stamp: rootStamp.stamp, names: fileNames })
+        else projectEntriesCache.delete(root)
+      }
+      for (const fileName of fileNames) {
+        const id = fileName.slice(0, -6)
+        const path = join(root, fileName)
+        let info
+        try { info = await stat(path) }
+        catch (error) { if (error?.code === 'ENOENT') { projectEntriesCache.delete(root); continue } throw error }
         if (!next.has(id) || next.get(id).mtimeMs < info.mtimeMs) next.set(id, { path, ...info })
       }
     }
+    for (const cachedRoot of projectEntriesCache.keys()) if (!activeRoots.has(cachedRoot)) projectEntriesCache.delete(cachedRoot)
     locations.clear()
     for (const [id, file] of next) locations.set(id, file)
     for (const id of cache.keys()) if (!locations.has(id)) cache.delete(id)

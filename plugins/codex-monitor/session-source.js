@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
 import { readJsonlPage, codexMessage, previewError } from './conversation.js'
 import { readCompletionFile } from './completion-details.js'
+import { fileStamp, sqliteStamp } from './stat-cache.js'
 
 const START_EVENTS = new Set(['task_started', 'turn_started', 'turn/started'])
 const COMPLETE_EVENTS = new Set(['task_complete', 'turn_completed', 'turn_aborted', 'turn/completed'])
@@ -515,6 +516,7 @@ async function queryQuestionCounts(historyDatabasePath, stateDatabasePath, rows,
   let stateDatabase = null
   let historyDatabase = null
   try {
+    options.onDatabaseOpen?.('state-questions')
     stateDatabase = new DatabaseSync(stateDatabasePath, { readOnly: true })
     const findRolloutPath = createRolloutLocator(stateDatabase, codexHome)
     const lineages = await Promise.all(rows.map(async (row) => ({
@@ -525,6 +527,7 @@ async function queryQuestionCounts(historyDatabasePath, stateDatabasePath, rows,
     let realtimeColumns = null
     if (historyDatabasePath) {
       try {
+        options.onDatabaseOpen?.('history')
         historyDatabase = new DatabaseSync(historyDatabasePath, { readOnly: true })
         itemColumns = tableColumns(historyDatabase, 'thread_items')
         if (!itemColumns?.has('thread_id') || !itemColumns.has('item_type')) itemColumns = null
@@ -572,6 +575,7 @@ function columnExpression(columns, name, fallback = 'NULL') {
 }
 
 function queryRows(databasePath, options = {}) {
+  options.onDatabaseOpen?.('state')
   const database = new DatabaseSync(databasePath, { readOnly: true })
   try {
     const columns = new Set(database.prepare('PRAGMA table_info(threads)').all().map((item) => item.name))
@@ -631,28 +635,40 @@ export function createSessionSource(options = {}) {
   const historyDatabasePath = options.historyDatabasePath || join(dirname(databasePath), 'thread_history_1.sqlite')
   const days = options.days || DEFAULT_DAYS
   const limit = options.limit || DEFAULT_LIMIT
+  const stampOptions = options.racyWindowMs !== undefined ? { racyWindowMs: options.racyWindowMs } : undefined
   const statusCache = new Map()
   const metadataCache = new Map()
   const rolloutQuestionCache = new Map()
+  let rowsCache = null
+  let questionCountsCache = null
 
   async function calibrate(row) {
     if (!row.rolloutPath) {
       return {
-        ...row,
-        ...eventToStatus({ event: null }),
-        statusReason: '会话索引没有 rollout 路径',
-        contextUsedTokens: null,
-        contextWindowTokens: null,
-        contextObservedAt: null
+        session: {
+          ...row,
+          ...eventToStatus({ event: null }),
+          statusReason: '会话索引没有 rollout 路径',
+          contextUsedTokens: null,
+          contextWindowTokens: null,
+          contextObservedAt: null
+        },
+        rolloutStamp: 'none',
+        rolloutStable: true
       }
     }
     try {
-      const handle = await open(row.rolloutPath, 'r')
-      const stat = await handle.stat()
-      await handle.close()
-      const cacheKey = `${stat.size}:${stat.mtimeMs}`
+      const fStamp = await fileStamp(row.rolloutPath, stampOptions)
+      if (!fStamp.exists) {
+        const err = new Error('ENOENT')
+        err.code = 'ENOENT'
+        throw err
+      }
+      const cacheKey = fStamp.stamp
       const cached = statusCache.get(row.rolloutPath)
-      if (cached?.key === cacheKey) return { ...row, ...cached.status }
+      if (cached?.key === cacheKey) {
+        return { session: { ...row, ...cached.status }, rolloutStamp: cacheKey, rolloutStable: fStamp.stable }
+      }
       const latest = await readLatestLifecycleEvent(row.rolloutPath, options.scan)
       const status = {
         ...eventToStatus(latest),
@@ -661,39 +677,95 @@ export function createSessionSource(options = {}) {
         contextWindowTokens: latest.contextWindowTokens,
         contextObservedAt: latest.contextObservedAt
       }
-      statusCache.set(row.rolloutPath, { key: cacheKey, status })
-      return { ...row, ...status }
+      if (fStamp.stable) statusCache.set(row.rolloutPath, { key: cacheKey, status })
+      else statusCache.delete(row.rolloutPath)
+      return { session: { ...row, ...status }, rolloutStamp: cacheKey, rolloutStable: fStamp.stable }
     } catch (error) {
       return {
-        ...row,
-        status: 'unknown',
-        statusReason: error?.code === 'ENOENT' ? 'rollout 文件不存在' : 'rollout 文件读取失败',
-        statusSource: 'none',
-        observedAt: null,
-        contextUsedTokens: null,
-        contextWindowTokens: null,
-        contextObservedAt: null
+        session: {
+          ...row,
+          status: 'unknown',
+          statusReason: error?.code === 'ENOENT' ? 'rollout 文件不存在' : 'rollout 文件读取失败',
+          statusSource: 'none',
+          observedAt: null,
+          contextUsedTokens: null,
+          contextWindowTokens: null,
+          contextObservedAt: null
+        },
+        rolloutStamp: `err:${error?.code || 'unknown'}`,
+        rolloutStable: false
       }
     }
   }
 
   async function query(queryOptions = {}) {
-    const rows = queryRows(databasePath, queryOptions.sessionId
-      ? { sessionId: queryOptions.sessionId }
-      : { days, limit })
-    const questionCounts = await queryQuestionCounts(
-      historyDatabasePath,
-      databasePath,
-      rows,
-      codexHome,
-      metadataCache,
-      rolloutQuestionCache,
-      options.meta
-    )
-    const sessions = await mapWithConcurrency(rows.map((row) => ({
-      ...row,
-      questionCount: questionCounts.get(row.sessionId) ?? null
-    })), 8, calibrate)
+    const isDefault = !queryOptions.sessionId
+    let stateStamp = null
+    let rows
+    if (isDefault) {
+      stateStamp = await sqliteStamp(databasePath, stampOptions)
+      const cutoffMs = Date.now() - days * 86400000
+      if (
+        stateStamp.exists &&
+        rowsCache &&
+        rowsCache.stamp === stateStamp.stamp &&
+        (rowsCache.oldestUpdatedMs === null || rowsCache.oldestUpdatedMs >= cutoffMs)
+      ) {
+        rows = rowsCache.rows
+      } else {
+        rows = queryRows(databasePath, { days, limit, onDatabaseOpen: options.onDatabaseOpen })
+        const oldestUpdatedMs = rows.reduce((min, item) => {
+          const t = item.updatedAt ? Date.parse(item.updatedAt) : Number.NaN
+          if (!Number.isFinite(t)) return min
+          return min === null ? t : Math.min(min, t)
+        }, null)
+        rowsCache = stateStamp.stable ? { stamp: stateStamp.stamp, rows, oldestUpdatedMs } : null
+      }
+    } else {
+      rows = queryRows(databasePath, { sessionId: queryOptions.sessionId, onDatabaseOpen: options.onDatabaseOpen })
+    }
+
+    const calibrated = await mapWithConcurrency(rows, 8, calibrate)
+    let questionCounts
+    if (isDefault) {
+      const historyStamp = await sqliteStamp(historyDatabasePath, stampOptions)
+      const rowsSig = rows
+        .map((row, idx) => `${row.sessionId}:${row.rolloutPath || ''}:${row.historyMode || ''}:${calibrated[idx].rolloutStamp}`)
+        .join('|')
+      const questionKey = `${stateStamp.stamp}||${historyStamp.stamp}||${rowsSig}`
+      const allRolloutsStable = calibrated.every((item) => item.rolloutStable)
+      if (questionCountsCache && questionCountsCache.key === questionKey) {
+        questionCounts = questionCountsCache.counts
+      } else {
+        questionCounts = await queryQuestionCounts(
+          historyDatabasePath,
+          databasePath,
+          rows,
+          codexHome,
+          metadataCache,
+          rolloutQuestionCache,
+          { ...options.meta, onDatabaseOpen: options.onDatabaseOpen }
+        )
+        questionCountsCache = (stateStamp.stable && historyStamp.stable && allRolloutsStable)
+          ? { key: questionKey, counts: questionCounts }
+          : null
+      }
+    } else {
+      questionCounts = await queryQuestionCounts(
+        historyDatabasePath,
+        databasePath,
+        rows,
+        codexHome,
+        metadataCache,
+        rolloutQuestionCache,
+        { ...options.meta, onDatabaseOpen: options.onDatabaseOpen }
+      )
+    }
+
+    const sessions = calibrated.map(({ session }) => ({
+      ...session,
+      questionCount: questionCounts.get(session.sessionId) ?? null
+    }))
     return {
       sessions,
       queriedAt: new Date().toISOString(),

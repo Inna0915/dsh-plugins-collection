@@ -2,7 +2,7 @@ export const name = 'codex-monitor'
 export const inject = ['webServer']
 import { validSessionId } from './session-common.js'
 
-const REFRESH_INTERVAL_MS = 10_000
+const REFRESH_INTERVAL_MS = 30_000
 
 function sendJson(res, status, payload) {
   res.writeHead(status, {

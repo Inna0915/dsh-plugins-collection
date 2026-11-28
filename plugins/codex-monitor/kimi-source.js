@@ -9,6 +9,7 @@ import { kimiMessage } from './provider-conversation.js'
 import { readCompletionFile } from './completion-details.js'
 
 import { iso, text, validSessionId } from './session-common.js'
+import { fileStamp } from './stat-cache.js'
 export { iso, text } from './session-common.js'
 
 export function canonicalId(value) {
@@ -211,15 +212,59 @@ export function codeSession(state, entry, summary, windows = new Map()) {
 export function createCodeSource(options = {}) {
   const codeHome = options.codeHome || process.env.KIMI_CODE_HOME || join(homedir(), '.kimi-code')
   const legacyHome = options.legacyHome || process.env.KIMI_HOME || join(homedir(), '.kimi')
+  const stampOptions = options.racyWindowMs !== undefined ? { racyWindowMs: options.racyWindowMs } : undefined
   const caches = new Map()
+  const dirCache = new Map()
+  const jsonCache = new Map()
+  const contextCache = new Map()
+  let configWindowsCache = null
+  let sessionIndexCache = null
   const conversationFiles = new Map()
   let sourceStatus = { status: 'loading', count: 0 }
 
-  async function readWire(path) {
+  async function cachedDirectories(path) {
+    const dStamp = await fileStamp(path, stampOptions)
+    if (!dStamp.exists) { dirCache.delete(path); return [] }
+    const cached = dirCache.get(path)
+    if (cached && cached.stamp === dStamp.stamp) return cached.names
+    const names = await directories(path)
+    if (dStamp.stable) dirCache.set(path, { stamp: dStamp.stamp, names })
+    else dirCache.delete(path)
+    return names
+  }
+
+  async function cachedJson(path) {
+    const fStamp = await fileStamp(path, stampOptions)
+    if (!fStamp.exists) {
+      jsonCache.delete(path)
+      const err = new Error('ENOENT')
+      err.code = 'ENOENT'
+      throw err
+    }
+    const cached = jsonCache.get(path)
+    if (cached && cached.stamp === fStamp.stamp) return cached.value
+    const value = await json(path)
+    if (fStamp.stable) jsonCache.set(path, { stamp: fStamp.stamp, value })
+    else jsonCache.delete(path)
+    return value
+  }
+
+  async function readConfigWindows() {
+    const path = join(codeHome, 'config.toml')
+    const fStamp = await fileStamp(path, stampOptions)
+    if (!fStamp.exists) { configWindowsCache = null; return new Map() }
+    if (configWindowsCache && configWindowsCache.stamp === fStamp.stamp) return configWindowsCache.windows
+    const windows = parseModelWindows(await readFile(path, 'utf8'))
+    configWindowsCache = fStamp.stable ? { stamp: fStamp.stamp, windows } : null
+    return windows
+  }
+
+  async function readWire(path, usedWirePaths) {
+    usedWirePaths?.add(path)
     let info
     try { info = await stat(path) } catch (error) { if (error.code === 'ENOENT') return createWireSummary(); throw error }
     const key = `${info.size}:${info.mtimeMs}`
-    if (caches.get(path)?.key === key) return caches.get(path).summary
+    if (caches.get(path)?.key === key) return { ...caches.get(path).summary }
     if (info.size > 128 * 1024 * 1024) throw new Error('Kimi 单个会话日志超过 128 MiB，未加载')
     const summary = createWireSummary()
     summary.parseErrors = await scanLines(path, (row) => consumeWire(summary, row))
@@ -230,16 +275,26 @@ export function createCodeSource(options = {}) {
   async function entries() {
     const rows = new Map()
     const deleted = new Set()
-    try {
-      await scanLines(join(codeHome, 'session_index.jsonl'), (entry) => {
-        if (!entry.sessionId) return
-        if (entry.deleted) { rows.delete(entry.sessionId); deleted.add(entry.sessionId); return }
-        deleted.delete(entry.sessionId)
-        if (entry.sessionDir && inside(join(codeHome, 'sessions'), entry.sessionDir)) rows.set(entry.sessionId, entry)
-      })
-    } catch (error) { if (error.code !== 'ENOENT') throw error }
-    for (const workspace of await directories(join(codeHome, 'sessions'))) {
-      for (const id of await directories(join(codeHome, 'sessions', workspace))) {
+    const indexPath = join(codeHome, 'session_index.jsonl')
+    const indexStamp = await fileStamp(indexPath, stampOptions)
+    if (!indexStamp.exists) {
+      sessionIndexCache = null
+    } else if (sessionIndexCache && sessionIndexCache.stamp === indexStamp.stamp) {
+      for (const [k, v] of sessionIndexCache.rows) rows.set(k, v)
+      for (const id of sessionIndexCache.deleted) deleted.add(id)
+    } else {
+      try {
+        await scanLines(indexPath, (entry) => {
+          if (!entry.sessionId) return
+          if (entry.deleted) { rows.delete(entry.sessionId); deleted.add(entry.sessionId); return }
+          deleted.delete(entry.sessionId)
+          if (entry.sessionDir && inside(join(codeHome, 'sessions'), entry.sessionDir)) rows.set(entry.sessionId, entry)
+        })
+        sessionIndexCache = indexStamp.stable ? { stamp: indexStamp.stamp, rows: new Map(rows), deleted: new Set(deleted) } : null
+      } catch (error) { sessionIndexCache = null; if (error.code !== 'ENOENT') throw error }
+    }
+    for (const workspace of await cachedDirectories(join(codeHome, 'sessions'))) {
+      for (const id of await cachedDirectories(join(codeHome, 'sessions', workspace))) {
         if (!rows.has(id) && !deleted.has(id)) rows.set(id, { sessionId: id, sessionDir: join(codeHome, 'sessions', workspace, id) })
       }
     }
@@ -251,20 +306,21 @@ export function createCodeSource(options = {}) {
     const seen = new Set()
     const failures = []
     const nextFiles = new Map()
+    const usedWirePaths = new Set()
     let windows = new Map()
-    try { windows = parseModelWindows(await readFile(join(codeHome, 'config.toml'), 'utf8')) } catch (error) { if (error.code !== 'ENOENT') failures.push('Kimi 模型配置读取失败') }
+    try { windows = await readConfigWindows() } catch (error) { if (error.code !== 'ENOENT') failures.push('Kimi 模型配置读取失败') }
     const allEntries = await entries()
     for (const entry of allEntries) {
       try {
-        const state = await json(join(entry.sessionDir, 'state.json'))
+        const state = await cachedJson(join(entry.sessionDir, 'state.json'))
         seen.add(canonicalId(state.id || entry.sessionId))
         if (state.custom?.kimi_cli_session_id) seen.add(canonicalId(state.custom.kimi_cli_session_id))
         if (state.archived || state.custom?.archived || state.custom?.parent_session_id) continue
-        let summary = await readWire(join(entry.sessionDir, 'agents', 'main', 'wire.jsonl'))
+        let summary = await readWire(join(entry.sessionDir, 'agents', 'main', 'wire.jsonl'), usedWirePaths)
         const legacyPath = state.custom?.kimi_cli_source_path
         if (!summary.lifecycleAt && state.custom?.imported_from_kimi_cli && typeof legacyPath === 'string'
           && inside(join(legacyHome, 'sessions'), legacyPath)) {
-          const legacy = await readWire(join(legacyPath, 'wire.jsonl'))
+          const legacy = await readWire(join(legacyPath, 'wire.jsonl'), usedWirePaths)
           if (legacy.lifecycleAt) {
             summary = { ...summary, ...legacy, contextUserCount: summary.contextUserCount }
             if (legacy.status === 'running' && iso(state.custom.imported_at) > legacy.updatedAt) {
@@ -283,24 +339,37 @@ export function createCodeSource(options = {}) {
       }
     }
     let workDirs = []
-    try { workDirs = (await json(join(legacyHome, 'kimi.json'))).work_dirs || [] } catch (error) { if (error.code !== 'ENOENT') failures.push('旧版 Kimi 工作区索引读取失败') }
+    try { workDirs = (await cachedJson(join(legacyHome, 'kimi.json'))).work_dirs || [] } catch (error) { if (error.code !== 'ENOENT') failures.push('旧版 Kimi 工作区索引读取失败') }
     const cwdByBucket = new Map(workDirs.filter((item) => typeof item.path === 'string').map((item) => [createHash('md5').update(item.path).digest('hex'), item.path]))
-    for (const bucket of await directories(join(legacyHome, 'sessions'))) {
-      for (const id of await directories(join(legacyHome, 'sessions', bucket))) {
+    for (const bucket of await cachedDirectories(join(legacyHome, 'sessions'))) {
+      for (const id of await cachedDirectories(join(legacyHome, 'sessions', bucket))) {
         if (seen.has(canonicalId(id))) continue
         const dir = join(legacyHome, 'sessions', bucket, id)
         try {
-          const summary = await readWire(join(dir, 'wire.jsonl'))
+          const summary = await readWire(join(dir, 'wire.jsonl'), usedWirePaths)
+          const contextPath = join(dir, 'context.jsonl')
+          const contextStamp = await fileStamp(contextPath, stampOptions)
           if (!summary.firstPrompt) {
-            let users = 0
-            await scanLines(join(dir, 'context.jsonl'), (message) => {
-              if (message.role === 'user') { users += 1; if (!summary.firstPrompt) summary.firstPrompt = text(message.content) }
-            })
-            summary.contextUserCount = users
+            if (!contextStamp.exists) { contextCache.delete(contextPath); continue }
+            const cachedCtx = contextCache.get(contextPath)
+            if (cachedCtx && cachedCtx.stamp === contextStamp.stamp) {
+              summary.firstPrompt = cachedCtx.firstPrompt
+              summary.contextUserCount = cachedCtx.users
+            } else {
+              let users = 0
+              let firstPrompt = ''
+              await scanLines(contextPath, (message) => {
+                if (message.role === 'user') { users += 1; if (!firstPrompt) firstPrompt = text(message.content) }
+              })
+              summary.firstPrompt = firstPrompt
+              summary.contextUserCount = users
+              if (contextStamp.stable) contextCache.set(contextPath, { stamp: contextStamp.stamp, firstPrompt, users })
+              else contextCache.delete(contextPath)
+            }
           }
           if (!summary.firstPrompt) continue
-          const contextInfo = await stat(join(dir, 'context.jsonl')).catch(() => null)
-          const session = codeSession({ title: summary.firstPrompt, custom: { imported_from_kimi_cli: true }, updatedAt: summary.updatedAt || contextInfo?.mtime.toISOString() }, { sessionId: id, sessionDir: dir, workDir: cwdByBucket.get(bucket) || '' }, summary)
+          const contextMtimeIso = contextStamp.exists ? new Date(Number(contextStamp.info.mtimeNs / 1_000_000n)).toISOString() : null
+          const session = codeSession({ title: summary.firstPrompt, custom: { imported_from_kimi_cli: true }, updatedAt: summary.updatedAt || contextMtimeIso }, { sessionId: id, sessionDir: dir, workDir: cwdByBucket.get(bucket) || '' }, summary)
           session.sessionId = `kimi-cli:${id}`
           if (!validSessionId(session.sessionId)) continue
           rows.push(session)
@@ -311,8 +380,7 @@ export function createCodeSource(options = {}) {
     sourceStatus = { status: failures.length ? 'degraded' : rows.length ? 'ok' : 'empty', count: rows.length, errors: [...new Set(failures)] }
     conversationFiles.clear()
     for (const [id, files] of nextFiles) conversationFiles.set(id, files)
-    const usedPaths = new Set([...nextFiles.values()].flat().map((file) => file.filePath))
-    for (const path of caches.keys()) if (!usedPaths.has(path)) caches.delete(path)
+    for (const path of caches.keys()) if (!usedWirePaths.has(path)) caches.delete(path)
     return rows
   }
 
