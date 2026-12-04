@@ -12,7 +12,8 @@
     { "path": "~/.gemini/config/plugins/worker-dispatch/skills/dsh-worker/config", "target": "skills/dsh-worker/config", "usedBy": "Antigravity worker-dispatch 配置真源软链" },
     { "path": "~/.gemini/config/skills/project-package/scripts", "target": "skills/project-package/scripts", "usedBy": "Antigravity project-package 全局 Skill 脚本真源软链" },
     { "path": "~/.gemini/config/skills/fms-remote-deploy/scripts", "target": "skills/fms-remote-deploy/scripts", "usedBy": "Antigravity fms-remote-deploy 全局 Skill 脚本真源软链" },
-    { "path": "~/.gemini/config/skills/fms-remote-deploy/references", "target": "skills/fms-remote-deploy/references", "usedBy": "Antigravity fms-remote-deploy 全局 Skill 文档真源软链" }
+    { "path": "~/.gemini/config/skills/fms-remote-deploy/references", "target": "skills/fms-remote-deploy/references", "usedBy": "Antigravity fms-remote-deploy 全局 Skill 文档真源软链" },
+    { "path": "~/.gemini/config/skills/bitbucket-pr/scripts", "target": "skills/bitbucket-pr/scripts", "usedBy": "Antigravity bitbucket-pr 全局 Skill 脚本真源软链" }
   ],
   "skillRoots": ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"],
   "skills": [
@@ -28,6 +29,7 @@
     { "name": "dsh-meal-order", "target": "skills/dsh-meal-order", "roots": ["~/.agents/skills", "~/.codex/skills"] },
     { "name": "project-package", "target": "skills/project-package" },
     { "name": "fms-remote-deploy", "target": "skills/fms-remote-deploy" },
+    { "name": "bitbucket-pr", "target": "skills/bitbucket-pr" },
     { "name": "confluence-publish", "target": "plugins/confluence-flow/skills/confluence-publish" },
     { "name": "confluence-query", "target": "plugins/confluence-flow/skills/confluence-query" },
     { "name": "confluence-update", "target": "plugins/confluence-flow/skills/confluence-update" },

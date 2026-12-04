@@ -20,6 +20,7 @@ DSH Desktop 定制插件和配套 agent skill 的唯一源码仓库。
 | `skills/dsh-worker` | 委派 DSH CLI（Claude & AGY 通用） | `~/.claude/skills/dsh-worker`、`plugins/worker-dispatch/skills/dsh-worker` |
 | `skills/worker-orchestrator` | 多引擎总控编排（AGY 子代理 / Codex / DSH） | `~/.claude/skills/worker-orchestrator`、`plugins/worker-dispatch/skills/worker-orchestrator` |
 | `skills/kimi-worker` | 委派 Kimi Code CLI | `~/.claude/skills/kimi-worker` |
+| `skills/bitbucket-pr` | 内网自建 Bitbucket Server PR 命令行操作 | `~/.gemini/config/skills/bitbucket-pr`、`~/.claude/skills/bitbucket-pr`、`~/.agents/skills/bitbucket-pr`、`~/.codex/skills/bitbucket-pr` |
 
 jira-flow、confluence-flow 保留了迁入前的 git 历史（subtree 合并）。
 
