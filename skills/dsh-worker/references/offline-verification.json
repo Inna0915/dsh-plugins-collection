@@ -1,30 +1,38 @@
 [
   {
-    "passed": true,
-    "name": "unicode_defaults_and_success_cleanup"
+    "name": "unicode_defaults_caller_startup_and_success_cleanup",
+    "passed": true
   },
   {
-    "passed": true,
-    "name": "resume_model_effort_override_and_permission_mismatch_rejection"
+    "name": "resume_model_effort_override_and_permission_mismatch_rejection",
+    "passed": true
   },
   {
-    "passed": true,
-    "name": "failure_exit_and_cleanup"
+    "name": "failure_exit_and_cleanup",
+    "passed": true
   },
   {
-    "passed": true,
-    "name": "reject_exit_zero_without_completed"
+    "name": "reject_exit_zero_without_completed",
+    "passed": true
   },
   {
-    "passed": true,
-    "name": "timeout_tree_and_overlay_cleanup"
+    "name": "timeout_tree_and_overlay_cleanup",
+    "passed": true
   },
   {
-    "passed": true,
-    "name": "same_session_mutex_and_forced_parent_exit_cleanup"
+    "name": "same_session_mutex_and_forced_parent_exit_cleanup",
+    "passed": true
   },
   {
-    "passed": true,
-    "name": "invalid_model_fails_before_execution"
+    "name": "invalid_model_fails_before_execution",
+    "passed": true
+  },
+  {
+    "name": "task_kind_readonly_lock_and_resume_inheritance",
+    "passed": true
+  },
+  {
+    "name": "git_worktree_isolation_lock_review_and_cleanup",
+    "passed": true
   }
 ]

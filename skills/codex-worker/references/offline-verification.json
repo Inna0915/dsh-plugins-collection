@@ -1,13 +1,25 @@
 {
-  "verifiedAt": "2026-10-24T23:27:08.2524077+08:00",
+  "verifiedAt": "2026-11-24T16:46:45.7144372+08:00",
   "liveModelCalled": false,
   "tests": [
     {
-      "name": "new_session_unicode_and_success_child_cleanup",
+      "name": "new_session_unicode_config_inherit_startup_and_cleanup",
       "passed": true
     },
     {
       "name": "resume_explicit_id_model_effort_permissions",
+      "passed": true
+    },
+    {
+      "name": "resume_inherits_readonly_mode_and_rejects_unknown_mode",
+      "passed": true
+    },
+    {
+      "name": "task_kind_readonly_locks_and_strict_structured_handoff_validation",
+      "passed": true
+    },
+    {
+      "name": "incomplete_empty_report_and_active_writer_checks",
       "passed": true
     },
     {
@@ -23,11 +35,19 @@
       "passed": true
     },
     {
-      "name": "concurrent_resume_rejected",
+      "name": "first_round_and_explicit_concurrent_resume_rejected",
       "passed": true
     },
     {
       "name": "dry_run_does_not_start_cli",
+      "passed": true
+    },
+    {
+      "name": "git_single_repo_worktree_isolation_lock_review_and_cleanup",
+      "passed": true
+    },
+    {
+      "name": "git_umbrella_multi_repo_worktree_isolation",
       "passed": true
     }
   ],

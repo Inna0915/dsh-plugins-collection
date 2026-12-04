@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -8,11 +9,14 @@ export async function runCli() {
   const patch = JSON.parse(fs.readFileSync(args[args.indexOf('--patch') + 1], 'utf8'));
   const task = /任务：([^\r\n]+)/.exec(prompt)[1];
   const logs = process.env.DSH_DELEGATE_LOG_DIR || path.join(process.cwd(), 'work/alpha/logs', task);
-  if (prompt.includes('TEST_TOUCH_WORKTREE')) {
+  const mode = process.env.DSH_PERMISSION_MODE || '';
+  const isReadOnly = mode === 'read-only';
+  const dirtyMainSeen = fs.existsSync(path.join(process.cwd(), 'dirty-main.txt'));
+  if (prompt.includes('TEST_TOUCH_WORKTREE') && !isReadOnly) {
     fs.writeFileSync(path.join(process.cwd(), 'worker-touched.txt'), `touched:${task}`);
   }
-  fs.writeFileSync(path.join(logs, 'fake-input.json'), JSON.stringify({ args, prompt, patch, cwd: process.cwd(), mode: process.env.DSH_PERMISSION_MODE }));
-  const id = args.includes('--session-id') ? args[args.indexOf('--session-id') + 1] : 'session-01234567-1234-1234-1234-123456789abc';
+  fs.writeFileSync(path.join(logs, 'fake-input.json'), JSON.stringify({ args, prompt, patch, cwd: process.cwd(), mode, isReadOnly, dirtyMainSeen }));
+  const id = args.includes('--session-id') ? args[args.indexOf('--session-id') + 1] : 'session-' + crypto.randomUUID();
   console.log(JSON.stringify({ type: 'session', sessionId: id }));
   if (prompt.includes('TEST_CHILD')) {
     const child = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore', windowsHide: true });
