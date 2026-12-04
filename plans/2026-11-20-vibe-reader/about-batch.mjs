@@ -8,7 +8,7 @@
 //
 //   node about-batch.mjs <id>...      these volumes
 //   node about-batch.mjs --missing    every readable volume that has no background yet
-//   options: --jobs 3  --effort high  --keep
+//   options: --jobs 3  --effort high  --timeout 10 (minutes per volume)  --keep
 // Needs Node >= 24.9 (the DSH CLI exits silently on older Node); the Desktop Electron works:
 //   ELECTRON_RUN_AS_NODE=1 "%LOCALAPPDATA%/Programs/DeepSeek Harness/DeepSeek Harness.exe" about-batch.mjs --missing
 import { execFileSync, spawn } from 'node:child_process'
@@ -31,7 +31,7 @@ const DSH_CLI = process.env.DSH_CLI || 'C:/Program Files/nodejs/node_modules/@de
 const REAL_HOME = process.env.DSH_HOME || join(homedir(), '.dsh')
 const PROVIDER = 'magpie'
 const MODEL = 'workbuddy/deepseek-v4.1-flash'
-const TIMEOUT_MS = 600_000
+const TIMEOUT_MS = Number(option('--timeout', 10)) * 60_000 // minutes; 宋词 诸家 volumes with many new poets need ~25
 
 const paths = resolvePaths({})
 const cacheRoot = join(REAL_HOME, 'vibe-reader', 'cache')
@@ -114,7 +114,7 @@ function run(volume) {
     { id: 'approval', config: { policy: 'never' } },
     { id: 'permission', config: { defaultPreset: 'read-only', presets: { 'read-only': { sandbox: 'read-only', approval: 'never' } } } }
   ]))
-  const prompt = `给闲庭书卷《${volume.title}》（id：${volume.id}）补知人论世：${authorBrief(volume)}；再写写作背景并 save-background${volume.sections.length > 1 && authorsOf(volume).length > 1 ? '（多首成卷，按节写各首背景）' : ''}。可以用 read 看书卷内容，但不要改动书卷本身。\n`
+  const prompt = `给闲庭书卷《${volume.title}》（id：${volume.id}）补知人论世：${authorBrief(volume)}；再写写作背景并 save-background${volume.sections.length > 1 && (authorsOf(volume).length > 1 || (volume.tags || []).includes('宋词')) ? '（多首成卷，按节写各首背景，每首 50～150 字）' : ''}。可以用 read 看书卷内容，但不要改动书卷本身。\n`
   return new Promise((resolve) => {
     const started = Date.now()
     const child = spawn(process.execPath, [DSH_CLI, '--profile', 'headless', '--patch', overlay, '--json', '-'], { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })

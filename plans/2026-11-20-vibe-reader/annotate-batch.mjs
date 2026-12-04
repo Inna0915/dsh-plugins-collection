@@ -10,7 +10,9 @@
 //   node annotate-batch.mjs <id>...            annotate these volumes
 //   node annotate-batch.mjs --unannotated      every library volume tagged 小学/初中/高中 that still lacks a translation in any section
 //                                              (corpus imports may carry a few inline notes, so notes alone do not mean annotated)
-//   options: --jobs 3  --effort high  --keep
+//   options: --jobs 3  --effort high  --timeout 10 (minutes per volume)  --keep
+// Needs Node >= 24.9 (the DSH CLI exits silently on older Node); the Desktop Electron works:
+//   ELECTRON_RUN_AS_NODE=1 "%LOCALAPPDATA%/Programs/DeepSeek Harness/DeepSeek Harness.exe" annotate-batch.mjs <ids>
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -31,7 +33,7 @@ const DSH_CLI = process.env.DSH_CLI || 'C:/Program Files/nodejs/node_modules/@de
 const REAL_HOME = process.env.DSH_HOME || join(homedir(), '.dsh')
 const PROVIDER = 'magpie'
 const MODEL = 'workbuddy/deepseek-v4.1-flash'
-const TIMEOUT_MS = 600_000
+const TIMEOUT_MS = Number(option('--timeout', 10)) * 60_000 // minutes; 宋词 volumes of ~10 ci need ~25
 
 const paths = resolvePaths({})
 const library = createLibrary([{ origin: 'builtin', dir: paths.seedsDir }, { origin: 'library', dir: paths.libraryDir }])
@@ -83,7 +85,11 @@ function annotate(volume) {
     { id: 'approval', config: { policy: 'never' } },
     { id: 'permission', config: { defaultPreset: 'read-only', presets: { 'read-only': { sandbox: 'read-only', approval: 'never' } } } }
   ]))
-  const prompt = `给闲庭书卷《${volume.title}》（id：${volume.id}）加注：改节标题，补脉络、注释、译文、名句和配色。原文以书库里那一卷为准，用 import 的 keepOriginal 写回，不要改动正文。\n`
+  // 宋词 from the corpus carry only the 词牌 as title, and long 慢词 come split by length.
+  const ciNote = (volume.tags || []).includes('宋词')
+    ? '这是宋词：节标题写成「词牌·题目」（如「念奴娇·赤壁怀古」），没有通行题目的写「词牌（首句）」；被拆成「· 1」「· 2」的同一首词合并回一节（只删节标题和空行，不动字）。'
+    : ''
+  const prompt = `给闲庭书卷《${volume.title}》（id：${volume.id}）加注：改节标题，补脉络、注释、译文、名句和配色。${ciNote}原文以书库里那一卷为准，用 import 的 keepOriginal 写回，不要改动正文。\n`
   return new Promise((resolve) => {
     const started = Date.now()
     const child = spawn(process.execPath, [DSH_CLI, '--profile', 'headless', '--patch', overlay, '--json', '-'], { cwd: dir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
