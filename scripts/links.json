@@ -6,7 +6,13 @@
     { "path": "~/.dsh/local-plugins/meal-panel", "target": "plugins/meal-panel", "usedBy": "DSH profile link" },
     { "path": "~/Documents/助手/dsh-project-package", "target": "plugins/dsh-project-package", "usedBy": "旧源码路径兼容" },
     { "path": "~/Documents/助手/dsh-sidebar-recents", "target": "plugins/dsh-sidebar-recents", "usedBy": "旧源码路径兼容" },
-    { "path": "plugins/dsh-project-package/node_modules", "target": "plugins/dsh-sidebar-recents/node_modules", "usedBy": "共用开发依赖（esbuild/react/linkedom）" }
+    { "path": "plugins/dsh-project-package/node_modules", "target": "plugins/dsh-sidebar-recents/node_modules", "usedBy": "共用开发依赖（esbuild/react/linkedom）" },
+    { "path": "~/.gemini/config/plugins/worker-dispatch/skills/codex-worker/scripts", "target": "skills/codex-worker/scripts", "usedBy": "Antigravity worker-dispatch 脚本真源软链" },
+    { "path": "~/.gemini/config/plugins/worker-dispatch/skills/dsh-worker/scripts", "target": "skills/dsh-worker/scripts", "usedBy": "Antigravity worker-dispatch 脚本真源软链" },
+    { "path": "~/.gemini/config/plugins/worker-dispatch/skills/dsh-worker/config", "target": "skills/dsh-worker/config", "usedBy": "Antigravity worker-dispatch 配置真源软链" },
+    { "path": "~/.gemini/config/skills/project-package/scripts", "target": "skills/project-package/scripts", "usedBy": "Antigravity project-package 全局 Skill 脚本真源软链" },
+    { "path": "~/.gemini/config/skills/fms-remote-deploy/scripts", "target": "skills/fms-remote-deploy/scripts", "usedBy": "Antigravity fms-remote-deploy 全局 Skill 脚本真源软链" },
+    { "path": "~/.gemini/config/skills/fms-remote-deploy/references", "target": "skills/fms-remote-deploy/references", "usedBy": "Antigravity fms-remote-deploy 全局 Skill 文档真源软链" }
   ],
   "skillRoots": ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"],
   "skills": [
@@ -20,11 +26,14 @@
     { "name": "jira-create", "target": "skills/jira-create" },
     { "name": "jira-personal-report", "target": "skills/jira-personal-report" },
     { "name": "dsh-meal-order", "target": "skills/dsh-meal-order", "roots": ["~/.agents/skills", "~/.codex/skills"] },
+    { "name": "project-package", "target": "skills/project-package" },
+    { "name": "fms-remote-deploy", "target": "skills/fms-remote-deploy" },
     { "name": "confluence-publish", "target": "plugins/confluence-flow/skills/confluence-publish" },
     { "name": "confluence-query", "target": "plugins/confluence-flow/skills/confluence-query" },
     { "name": "confluence-update", "target": "plugins/confluence-flow/skills/confluence-update" },
     { "name": "codex-worker", "target": "skills/codex-worker", "roots": ["~/.claude/skills"] },
     { "name": "dsh-worker", "target": "skills/dsh-worker", "roots": ["~/.claude/skills"] },
+    { "name": "worker-orchestrator", "target": "skills/worker-orchestrator", "roots": ["~/.claude/skills"] },
     { "name": "kimi-worker", "target": "skills/kimi-worker", "roots": ["~/.claude/skills"] }
   ]
 }

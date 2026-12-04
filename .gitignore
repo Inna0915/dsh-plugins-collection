@@ -9,3 +9,5 @@ coverage/
 .env.*
 !.env.example
 logs/
+/work/alpha/
+plugins/worker-dispatch/skills/

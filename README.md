@@ -13,10 +13,12 @@ DSH Desktop 定制插件和配套 agent skill 的唯一源码仓库。
 | `plugins/codex-monitor` | 会话看板 | `~/.dsh/local-plugins/20260930/codex-monitor` |
 | `plugins/meal-panel` | 饭否午晚 | `~/.dsh/local-plugins/meal-panel` |
 | `plugins/dsh-vibe-reader` | 闲庭：间隙读、背古诗文（右侧栏） | 无，新建于本仓库 |
+| `plugins/worker-dispatch` | Antigravity 2.0 统一多引擎派单插件壳 | `~/.gemini/config/plugins/worker-dispatch` |
 | `skills/jira-create` | 本地定制版（默认 Story，禁止 Task；创建后默认待办） | `~/.agents/skills/jira-create` |
 | `skills/jira-personal-report` | 个人周报/月报 | `~/.agents/skills/jira-personal-report` |
-| `skills/codex-worker` | 委派 Codex CLI | `~/.claude/skills/codex-worker` |
-| `skills/dsh-worker` | 委派 DSH CLI | `~/.claude/skills/dsh-worker` |
+| `skills/codex-worker` | 委派 Codex CLI（Claude & AGY 通用） | `~/.claude/skills/codex-worker`、`plugins/worker-dispatch/skills/codex-worker` |
+| `skills/dsh-worker` | 委派 DSH CLI（Claude & AGY 通用） | `~/.claude/skills/dsh-worker`、`plugins/worker-dispatch/skills/dsh-worker` |
+| `skills/worker-orchestrator` | 多引擎总控编排（AGY 子代理 / Codex / DSH） | `~/.claude/skills/worker-orchestrator`、`plugins/worker-dispatch/skills/worker-orchestrator` |
 | `skills/kimi-worker` | 委派 Kimi Code CLI | `~/.claude/skills/kimi-worker` |
 
 jira-flow、confluence-flow 保留了迁入前的 git 历史（subtree 合并）。
