@@ -20,10 +20,11 @@ const help = `任务看板 0.1.8
   jira-flow issue PROJ-123 [--format markdown] [--no-comments] [--detail compact|full]
   jira-flow export PROJ-123 PROJ-124 [--output <目录>] [--attachments images|all|none] [--zip]
   jira-flow history PROJ-123 [PROJ-124 ...] [--change-fields status,assignee,resolution]
-  jira-flow transitions PROJ-123 | sprints
+  jira-flow transitions PROJ-123 | sprints | link-types
   jira-flow transition PROJ-123 --transition-id <ID> [--fields-file <JSON>] [--expected-updated <时间>] --apply
   jira-flow update PROJ-123 --fields-file <JSON> [--expected-updated <时间>] --apply
   jira-flow comment PROJ-123 --body-file <UTF-8文件> --apply
+  jira-flow link PROJ-123 --target <目标编号> (--relation <文案> | --type <类型> --direction inward|outward) [--apply --request-id <预览标识>]
   jira-flow weekly [--start <ISO时间>] [--end <ISO时间>] [--jql <范围>] [--format markdown]
   jira-flow results import --source <results.json>
   jira-flow exports [--older-than 30]  只列出长期未改动的任务包及占用，不删除
@@ -67,6 +68,11 @@ async function main() {
       'fields-file': { type: 'string' },
       'body-file': { type: 'string' },
       'expected-updated': { type: 'string' },
+      target: { type: 'string' },
+      to: { type: 'string' },
+      relation: { type: 'string' },
+      'link-type': { type: 'string' },
+      direction: { type: 'string' },
       apply: { type: 'boolean' },
       'request-id': { type: 'string' },
       start: { type: 'string' },
@@ -98,13 +104,23 @@ async function main() {
   process.once('SIGINT', () => abort.abort());
   try {
     let operation = command;
+    if (command === 'link') {
+      if (values.target && values.to && values.target !== values.to)
+        throw new Error('--target 与 --to 不能同时指定不同编号');
+      if (values.type && values['link-type'] && values.type !== values['link-type'])
+        throw new Error('--type 与 --link-type 不能同时指定不同类型');
+    }
     const args: Record<string, unknown> = {
       profile: values.profile,
       key: rest[0],
       keys: rest,
       jql: values.jql,
       project: values.project,
-      issueType: values.type,
+      issueType: command === 'link' ? undefined : values.type,
+      targetKey: values.target ?? values.to,
+      relation: values.relation,
+      linkType: command === 'link' ? (values['link-type'] ?? values.type) : values['link-type'],
+      direction: values.direction,
       summary: values.summary,
       assignee: values.assignee,
       sprint: values.sprint,

@@ -27,6 +27,8 @@ export async function apply(ctx: any): Promise<void> {
         'history',
         'weekly',
         'sprints',
+        'link-types',
+        'link',
         'transition',
         'update',
         'comment',
@@ -82,6 +84,20 @@ export async function apply(ctx: any): Promise<void> {
     body: { type: 'string' },
     comment: { type: 'string' },
     expectedUpdated: { type: 'string' },
+    targetKey: { type: 'string', description: 'link 的目标任务编号（允许跨项目，如 PRDAPD-821）' },
+    relation: {
+      type: 'string',
+      description: 'link 的关系文案（如 "Child of"、"Parent of"、"blocks"），自动匹配类型与方向',
+    },
+    linkType: {
+      type: 'string',
+      description: 'link 的链接类型名称或 ID（如 "Agile Hive Link"），可与 relation 或 direction 配合',
+    },
+    direction: {
+      type: 'string',
+      enum: ['inward', 'outward'],
+      description: 'link 方向：从 key 出发取 outward（type.outward）或 inward（type.inward）',
+    },
     apply: { type: 'boolean' },
     requestId: { type: 'string' },
     start: { type: 'string' },
@@ -90,7 +106,7 @@ export async function apply(ctx: any): Promise<void> {
   ctx.tools.register({
     name: 'jira_flow',
     description:
-      '默认查询当前用户的进行中迭代任务。支持创建 Task/Bug/Story（默认自己与当前迭代），查询创建字段和可分配用户，读取任务及评论、图文导出、周报、更新字段/流转/评论和导入执行结果。create/attach 可通过 imagePaths 上传用户指定的本机图片；apply=false 只预览，实际创建及上传必须带稳定 requestId。创建后图片失败仍保留任务编号，用 uploadRequestId 补传，不重新建单。写操作需明确用户指令、连接启用更新且 apply=true。凭证由运行层读取。',
+      '默认查询当前用户的进行中迭代任务。支持创建 Task/Bug/Story（默认自己与当前迭代），查询创建字段和可分配用户，读取任务及评论、图文导出、周报、更新字段/流转/评论、link-types/link 任务关联和导入执行结果。create/attach 可通过 imagePaths 上传用户指定的本机图片，link 支持按 relation 或 linkType+direction 关联跨项目目标；apply=false 只预览，实际创建、上传及关联必须带稳定 requestId。创建后图片失败仍保留任务编号，用 uploadRequestId 补传，不重新建单。写操作需明确用户指令、连接启用更新且 apply=true。凭证由运行层读取。',
     parameters: { type: 'object', properties, required: ['operation'], additionalProperties: false },
     output: {
       schema: {},

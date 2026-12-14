@@ -58,6 +58,27 @@ test('MCP 标准客户端可发现并调用工具，服务退出清理子进程'
       arguments: { operation: 'issue', key: '../escape' },
     });
     assert.equal(invalid.isError, true);
+    const linkTypes = await client.callTool({
+      name: 'jira_flow',
+      arguments: { operation: 'link-types' },
+    });
+    assert.equal(linkTypes.isError, true);
+    assert.match(linkTypes.content[0].text, /尚未配置/, 'link-types operation must reach the service');
+    const link = await client.callTool({
+      name: 'jira_flow',
+      arguments: {
+        operation: 'link',
+        key: 'DEMO-1',
+        targetKey: 'PRDAPD-821',
+        relation: 'Child of',
+        linkType: 'Agile Hive Link',
+        direction: 'outward',
+        apply: false,
+        requestId: 'mcp-link-preview',
+      },
+    });
+    assert.equal(link.isError, true);
+    assert.match(link.content[0].text, /尚未配置/, 'link parameters must reach the service');
   } finally {
     await client.close();
     await transport.close();

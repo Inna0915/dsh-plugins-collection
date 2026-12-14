@@ -11,7 +11,7 @@ export async function startMcp() {
     {
       title: '任务看板',
       description:
-        '默认查询当前用户的进行中迭代任务；支持创建 Task/Bug/Story、用户与创建字段查询、详情、图文导出及周报。创建默认自己和当前迭代；create/attach 可通过 imagePaths 上传用户指定的本机图片，apply=false 仅预览。写入需用户指令、启用更新、apply=true；创建及上传必须带稳定 requestId。创建后图片失败仍保留任务编号，用 uploadRequestId 补传，不重新建单。',
+        '默认查询当前用户的进行中迭代任务；支持创建 Task/Bug/Story、用户与创建字段查询、详情、图文导出及周报，以及 link-types 查询与 link 任务关联。创建默认自己和当前迭代；create/attach 可通过 imagePaths 上传用户指定的本机图片，link 支持按 relation（如 "Child of"）或 linkType+direction 关联跨项目目标，apply=false 仅预览。写入需用户指令、启用更新、apply=true；创建、上传及关联必须带稳定 requestId。创建后图片失败仍保留任务编号，用 uploadRequestId 补传，不重新建单。',
       inputSchema: {
         operation: z.enum([
           'profiles',
@@ -23,6 +23,8 @@ export async function startMcp() {
           'history',
           'weekly',
           'sprints',
+          'link-types',
+          'link',
           'transition',
           'update',
           'comment',
@@ -82,6 +84,22 @@ export async function startMcp() {
         body: z.string().optional(),
         comment: z.string().optional(),
         expectedUpdated: z.string().optional(),
+        targetKey: z
+          .string()
+          .optional()
+          .describe('link 的目标任务编号（允许跨项目，如 PRDAPD-821）'),
+        relation: z
+          .string()
+          .optional()
+          .describe('link 的关系文案（如 "Child of"、"Parent of"、"blocks"），自动匹配类型与方向'),
+        linkType: z
+          .string()
+          .optional()
+          .describe('link 的链接类型名称或 ID（如 "Agile Hive Link"），可与 relation 或 direction 配合'),
+        direction: z
+          .enum(['inward', 'outward'])
+          .optional()
+          .describe('link 方向：从 key 出发取 outward（type.outward）或 inward（type.inward）'),
         apply: z.boolean().optional(),
         requestId: z.string().optional(),
         start: z.string().optional(),

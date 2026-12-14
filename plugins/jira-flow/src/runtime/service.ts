@@ -309,6 +309,25 @@ export class JiraService {
         return this.mutate(profile, args, operation, (beforeWrite) =>
           client.comment(key(), text('body'), args.apply === true, beforeWrite),
         );
+      case 'link-types':
+        return client.linkTypes();
+      case 'link': {
+        const linkInput = {
+          targetKey: text('targetKey'),
+          relation: text('relation') || undefined,
+          linkType: text('linkType') || undefined,
+          direction: (text('direction') || undefined) as 'inward' | 'outward' | undefined,
+        };
+        if (args.apply !== true) {
+          const preview = await client.prepareLink(key(), linkInput);
+          return { ...preview, requestId: args.requestId || randomUUID() };
+        }
+        if (!client.profile.allowWrites) throw new Error('此连接处于只读模式，请在连接设置中启用 Jira 更新');
+        if (!args.requestId) throw new Error('关联需要 requestId；请复用预览返回的标识，避免重复关联');
+        return this.mutate(profile, args, operation, (beforeWrite) =>
+          client.link(key(), linkInput, true, beforeWrite),
+        );
+      }
       case 'history': {
         const fields = changeFields(args.changeFields);
         const read = async (target: unknown) => {
@@ -363,6 +382,14 @@ export class JiraService {
                 assignee: args.assignee,
                 sprint: args.sprint,
                 imagePaths: args.imagePaths,
+              }
+            : {}),
+          ...(operation === 'link'
+            ? {
+                targetKey: args.targetKey,
+                relation: args.relation,
+                linkType: args.linkType,
+                direction: args.direction,
               }
             : {}),
         }),

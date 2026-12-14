@@ -35,6 +35,18 @@ export interface Sprint {
   board: string;
   project: string;
 }
+export interface IssueLinkType {
+  id: string;
+  name: string;
+  inward: string;
+  outward: string;
+}
+export interface LinkIssueInput {
+  targetKey: string;
+  relation?: string;
+  linkType?: string;
+  direction?: 'inward' | 'outward';
+}
 export interface CreateIssueInput {
   project?: string;
   issueType?: string;

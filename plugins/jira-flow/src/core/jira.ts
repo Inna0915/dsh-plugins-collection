@@ -1,6 +1,8 @@
 import type {
   Auth,
   Issue,
+  IssueLinkType,
+  LinkIssueInput,
   Profile,
   Column,
   SearchResult,
@@ -142,6 +144,86 @@ export function scopedJql(profile: Profile, query?: string): string {
   const body = input.replace(/(?:^|\s+)ORDER\s+BY\s+[^]*$/i, '').trim();
   const projects = profile.projectKeys.map((key) => `"${key}"`).join(',');
   return `project IN (${projects})${body ? ` AND (${body})` : ''}${order}`;
+}
+export function resolveIssueLink(
+  types: IssueLinkType[],
+  sourceKey: string,
+  targetKey: string,
+  input: Omit<LinkIssueInput, 'targetKey'> & { direction?: string },
+) {
+  const rel = input.relation?.trim() || '';
+  const typeInput = input.linkType?.trim() || '';
+  const dirInput = input.direction?.trim().toLowerCase() || '';
+  if (dirInput && dirInput !== 'inward' && dirInput !== 'outward') {
+    throw new Error('关联方向只能是 inward 或 outward');
+  }
+  const pool = typeInput
+    ? types.filter((t) => t.name.toLowerCase() === typeInput.toLowerCase() || t.id === typeInput)
+    : types;
+  if (typeInput && !pool.length) {
+    throw new Error(
+      `未找到链接类型「${typeInput}」，可选：${types.map((t) => `${t.name} (${t.inward} / ${t.outward})`).join('、') || '无'}`,
+    );
+  }
+  let chosen: { type: IssueLinkType; direction: 'inward' | 'outward'; relation: string };
+  if (rel) {
+    const candidates: Array<{ type: IssueLinkType; direction: 'inward' | 'outward'; relation: string }> = [];
+    for (const type of pool) {
+      const matchIn = type.inward.toLowerCase() === rel.toLowerCase();
+      const matchOut = type.outward.toLowerCase() === rel.toLowerCase();
+      if (!matchIn && !matchOut) continue;
+      if (matchIn && matchOut) {
+        const direction = (dirInput || 'outward') as 'inward' | 'outward';
+        candidates.push({ type, direction, relation: direction === 'inward' ? type.inward : type.outward });
+        continue;
+      }
+      const direction: 'inward' | 'outward' = matchIn ? 'inward' : 'outward';
+      if (dirInput && dirInput !== direction) {
+        throw new Error(`关系「${rel}」与方向「${dirInput}」冲突（该关系对应 ${type.name} 的 ${direction}）`);
+      }
+      candidates.push({ type, direction, relation: matchIn ? type.inward : type.outward });
+    }
+    if (!candidates.length) {
+      throw new Error(
+        `未找到关联关系「${rel}」，可选：${pool.map((t) => `${t.name} (${t.inward} / ${t.outward})`).join('、') || '无'}`,
+      );
+    }
+    if (candidates.length > 1) {
+      throw new Error(
+        `关联关系「${rel}」匹配多个链接类型，请指定 linkType：${candidates.map((c) => c.type.name).join('、')}`,
+      );
+    }
+    chosen = candidates[0];
+  } else {
+    if (!typeInput) {
+      throw new Error('请提供 relation（如 "Child of"）或同时指定 linkType 与 direction');
+    }
+    if (pool.length > 1) {
+      throw new Error(`链接类型「${typeInput}」不唯一，请使用完整名称`);
+    }
+    const type = pool[0];
+    if (dirInput) {
+      const direction = dirInput as 'inward' | 'outward';
+      chosen = { type, direction, relation: direction === 'inward' ? type.inward : type.outward };
+    } else if (type.inward.toLowerCase() === type.outward.toLowerCase()) {
+      chosen = { type, direction: 'outward', relation: type.outward };
+    } else {
+      throw new Error(
+        `链接类型「${type.name}」区分方向，请指定 relation 或 direction（inward: ${type.inward} / outward: ${type.outward}）`,
+      );
+    }
+  }
+  // Jira REST /issueLink: inwardIssue --(type.outward)--> outwardIssue.
+  // So sourceKey being type.outward of targetKey (e.g. "Child of") means sourceKey is inwardIssue.
+  const inwardIssue = chosen.direction === 'outward' ? { key: sourceKey } : { key: targetKey };
+  const outwardIssue = chosen.direction === 'outward' ? { key: targetKey } : { key: sourceKey };
+  return {
+    type: { id: chosen.type.id, name: chosen.type.name },
+    direction: chosen.direction,
+    relation: chosen.relation,
+    inwardIssue,
+    outwardIssue,
+  };
 }
 export class JiraClient {
   readonly profile: Profile;
@@ -474,6 +556,95 @@ export class JiraClient {
     await beforeWrite?.();
     const result = await this.request(`issue/${this.scopedKey(key)}/comment`, 'POST', { body });
     return { id: String(result.id) };
+  }
+  async linkTypes(): Promise<IssueLinkType[]> {
+    const data = await this.request('issueLinkType');
+    if (!Array.isArray(data?.issueLinkTypes)) throw new Error('Jira 链接类型响应无效');
+    return data.issueLinkTypes.map((t: Json) => ({
+      id: String(t.id ?? ''),
+      name: String(t.name ?? ''),
+      inward: String(t.inward ?? ''),
+      outward: String(t.outward ?? ''),
+    }));
+  }
+  private async resolveLinkPlan(key: string, input: LinkIssueInput & { direction?: string }) {
+    const sourceKey = this.scopedKey(key);
+    const targetKey = issueKey(input?.targetKey);
+    if (sourceKey === targetKey) throw new Error('不能将任务关联到自身');
+    const types = await this.linkTypes();
+    const resolved = resolveIssueLink(types, sourceKey, targetKey, input);
+    const issue = await this.get(sourceKey, false);
+    const alreadyLinked = issue.links.some(
+      (link) =>
+        link.key.toUpperCase() === targetKey &&
+        (link.relation || '').toLowerCase() === resolved.relation.toLowerCase(),
+    );
+    return {
+      preview: {
+        apply: false as const,
+        ready: true,
+        key: sourceKey,
+        targetKey,
+        relation: resolved.relation,
+        direction: resolved.direction,
+        type: resolved.type,
+        inwardIssue: resolved.inwardIssue,
+        outwardIssue: resolved.outwardIssue,
+        alreadyLinked,
+        links: issue.links,
+      },
+      issue,
+    };
+  }
+  async prepareLink(key: string, input: LinkIssueInput & { direction?: string }) {
+    const { preview } = await this.resolveLinkPlan(key, input);
+    return preview;
+  }
+  async link(
+    key: string,
+    input: LinkIssueInput & { direction?: string },
+    apply: boolean,
+    beforeWrite?: () => Promise<void>,
+  ) {
+    this.writable(apply);
+    const { preview, issue } = await this.resolveLinkPlan(key, input);
+    if (preview.alreadyLinked) {
+      return {
+        apply: true as const,
+        linked: false,
+        alreadyLinked: true,
+        key: preview.key,
+        targetKey: preview.targetKey,
+        relation: preview.relation,
+        direction: preview.direction,
+        type: preview.type,
+        inwardIssue: preview.inwardIssue,
+        outwardIssue: preview.outwardIssue,
+        links: issue.links,
+        issue,
+      };
+    }
+    await beforeWrite?.();
+    await this.request('issueLink', 'POST', {
+      type: { name: preview.type.name },
+      inwardIssue: preview.inwardIssue,
+      outwardIssue: preview.outwardIssue,
+    });
+    const updated = await this.get(preview.key, false);
+    return {
+      apply: true as const,
+      linked: true,
+      alreadyLinked: false,
+      key: preview.key,
+      targetKey: preview.targetKey,
+      relation: preview.relation,
+      direction: preview.direction,
+      type: preview.type,
+      inwardIssue: preview.inwardIssue,
+      outwardIssue: preview.outwardIssue,
+      links: updated.links,
+      issue: updated,
+    };
   }
   async createPrepared(
     plan: Awaited<ReturnType<typeof prepareCreate>>,
