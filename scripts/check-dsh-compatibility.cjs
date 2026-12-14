@@ -13,7 +13,9 @@ const root = path.resolve(__dirname, '..');
 const rows = [];
 for (const directory of fs.readdirSync(path.join(root, 'plugins'))) {
   const packageRoot = path.join(root, 'plugins', directory);
-  const manifest = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
+  const manifestPath = path.join(packageRoot, 'package.json');
+  if (!fs.existsSync(manifestPath)) continue; // asset-only folders such as worker-dispatch
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   if (!manifest.dsh) continue; // not a DSH plugin (confluence-flow keeps only its CLI / MCP runtime and skills)
   const issue = evaluatePluginCompatibility(manifest, {}, runtime);
   const entry = manifest.exports['.'];
@@ -45,7 +47,8 @@ const contracts = {
   'dsh-client-ui-sidebar': ['"sidebar.footer.action"', '"sidebar.workspaces"', '{ wide }'],
   'dsh-client-ui-layout': ['selectPanel(panelId)', 'hasMainPanel(panelId)'],
   'dsh-client-ui-workspace': ['openSession(target)', 'pinSession(sessionId)', 'unpinSession(sessionId)', 'setGroupExpanded:', '"data-row-key": `workspace:${group.key}`', 'role: "tree"', 'HoverCard', 'createSnapshotStore'],
-  'dsh-client-ui-session': ['sessionStatus = {', 'current: this.current', 'getSnapshot:'],
+  'dsh-client-ui-session': ['current: this.current', 'getSnapshot:'],
+  'dsh-client-ui-session-status': ['super(ctx, `uiSession.sessionStatus`)', 'getSnapshot=()=>this.statusSnapshot', 'subscribe=listener=>'],
   'dsh-client-ui-conversation': ['captureInsertion:', 'insertText:', 'addAttachments:', 'persistDraft:', 'createDrafts(sessionId, files', 'releaseDraftAttachments(attachments)', 'props: { inputActions: shell.actions }'],
   'dsh-client-ui-sidebar-right': ['openTab(kind, options', 'isExpanded()', 'toggleExpanded()', 'this.openTabs =', 'this.mounted =', 'bindCommands:', '"sidebar.right.pane.tab"'],
 };

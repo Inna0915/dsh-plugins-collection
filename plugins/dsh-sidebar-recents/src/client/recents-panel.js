@@ -65,6 +65,24 @@ function useChromeSnapshot(chrome) {
 }
 
 /**
+ * Session status used to live on the uiSession service.  DSH 0.3 exposes it
+ * as its own nested service (`uiSession.sessionStatus`), whose property access
+ * requires an injection; `ctx.get` reads it without a hard dependency and
+ * keeps this optional feature working on older hosts.
+ */
+function sessionStatusStoreOf(ctx) {
+  try {
+    const nested = ctx.get?.('uiSession.sessionStatus');
+    if (nested !== undefined) return nested;
+  } catch {}
+  try {
+    return ctx.get?.('uiSession')?.sessionStatus;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Sidebar action entry. The footer action is only the lifecycle entry; its
  * visible content portals into the `.dsr-lower` sibling created immediately
  * below the native workspace browser.
@@ -122,7 +140,8 @@ function RecentsPanelConnected({
 }) {
   const sessionsSnapshot = useStoreSnapshot(sessionStore, getEmptySessions);
   const workspacesSnapshot = useStoreSnapshot(workspaceStore, getEmptyWorkspaces);
-  const statusSnapshot = useStoreSnapshot(ctx.get('uiSession')?.sessionStatus, getEmptyStatus);
+  const statusStore = sessionStatusStoreOf(ctx);
+  const statusSnapshot = useStoreSnapshot(statusStore, getEmptyStatus);
   const pinSnapshot = useStoreSnapshot(workspacePins, getEmptyPins);
   const pinnedWorkspaces = useMemo(() => new Set(pinSnapshot.ids), [pinSnapshot]);
   const chromeState = useChromeSnapshot(chrome);

@@ -49,6 +49,8 @@ pwsh -NoProfile -File scripts/Sync-Links.ps1 -Apply   # 修正指向错误或缺
 
 ## Desktop 升级兼容检查
 
+2026-12-14 已适配 Desktop **0.3.0-rc.2**（本地源码修复，版本号未变）：修复底部 action slot 在 `[data-slot-item]` 包装下横向挤压截断、最近会话读取 `uiSession.sessionStatus` 的注入访问错误、闲庭客户端同类启动错误；两个复制安装的插件已更新本地安装副本。详见 [0.3.0-rc.2 兼容记录](docs/compatibility-2026-12-14.md)。
+
 2026-11-19 已适配 Desktop **0.2.2-rc.5** 并放宽版本限制：最近会话升级至 **0.1.11**（放宽 `engines.dsh` 为 `>=0.2.1-rc.3`，并新增 `workspace.picker.directoryFlow` 按需兼容垫片以恢复 `@iroha1145/dsh-modern-ui <= 0.1.22` 下缺失的「添加工作区」入口）、项目打包升级至 **0.1.9**（`>=0.2.1-rc.3`），小说阅读升级至 **0.1.1**（`>=0.2.2-rc.1`），见 [rc.5 兼容记录](docs/compatibility-2026-11-19.md)。
 
 2026-11-14 已适配 Desktop **0.2.2-rc.3**：项目打包升级至 **0.1.8**，最近会话升级至 **0.1.9**，见 [rc.3 兼容记录](docs/compatibility-2026-11-14.md)。rc.3 起官方包为压缩产物，检查脚本的接口特征比对已改为忽略空白与引号风格。

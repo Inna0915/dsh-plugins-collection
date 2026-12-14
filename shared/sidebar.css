@@ -18,8 +18,11 @@
   --dshx-rail-size: 36px;
 }
 
-/* Footer entries stack like the navigation list above them. */
-[data-slot="sidebar.footer.action"]:has(> .dshx-entry) {
+/* Footer entries stack like the navigation list above them.
+ * DSH 0.2.3-alpha.2+ wraps every list slot entry in a [data-slot-item] root,
+ * so match both the old direct child and the current nested form. */
+[data-slot="sidebar.footer.action"]:has(> .dshx-entry),
+[data-slot="sidebar.footer.action"]:has(> [data-slot-item] > .dshx-entry) {
   display: flex !important;
   flex-direction: column;
   align-items: stretch;

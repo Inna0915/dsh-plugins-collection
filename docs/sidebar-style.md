@@ -13,13 +13,15 @@
 
 ## 对齐谁
 
-Desktop 装了 `@iroha1145/dsh-modern-ui`。它停用了官方的布局、侧栏、工作区、对话等界面组件，左栏骨架（全局面板、新会话、插件、工作区列表）都是它画的。所以左栏以 modern-ui 为准，官方变量只作后备，例如：
+2026-12-14 当前 Desktop 为 `0.3.0-rc.2`，`@iroha1145/dsh-modern-ui@0.1.25` 因版本范围不包含 0.3 而被宿主拒载，左栏现在由官方 `dsh-client-ui-sidebar` 绘制。样式仍沿用 modern-ui 时期的几何数值，但颜色与圆角全部使用官方 `--dsw-*` 变量的回退，例如：
 
 ```css
 color: var(--ink-2, var(--dsw-alias-label-secondary));
 ```
 
-modern-ui 的变量（`--ink`、`--ink-2`、`--ink-3`、`--hover`、`--accent-tint`、`--primary`、`--line-soft`、`--fs-*`）定义在 `body` 上，不是公开接口。`scripts/check-dsh-compatibility.cjs` 会核对这些变量和下面的几何数值在当前安装的 modern-ui 里是否还在；变了就报错，提示改 `shared/sidebar.css` 再同步。
+0.3 的底部入口容器是横向 flex，且 list slot 自 0.2.3-alpha.2 起用 `[data-slot-item]` 包住每个注册项。`shared/sidebar.css` 的底部入口规则同时匹配 `> .dshx-entry` 和 `> [data-slot-item] > .dshx-entry`，不要再退回到只匹配直接子元素。
+
+若以后安装的 modern-ui 发布了支持 0.3 的版本，需要重新核对它的侧栏变量与几何：`scripts/check-dsh-compatibility.cjs` 仍会在其文件存在时检查这些值。modern-ui 与官方左栏二选一时，以实际正在渲染的宿主结构为准。
 
 ## 几何（内容区左缘记为 0）
 

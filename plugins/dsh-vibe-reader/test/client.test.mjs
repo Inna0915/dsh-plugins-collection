@@ -204,6 +204,27 @@ test('apply: registers the tab, needs the verified services, survives a missing 
   for (const dispose of disposers) if (typeof dispose === 'function') dispose()
 })
 
+test('apply reads the nested sessionStatus service without touching an injected-property guard', () => {
+  const disposers = []
+  const status = { getSnapshot: () => new Map(), subscribe: () => () => {} }
+  let touched = false
+  const ctx = {
+    effect: (action) => { disposers.push(action()) },
+    get: (name) => (name === 'uiSession.sessionStatus' ? status : undefined),
+    sidebarRightTabs: { register: () => () => {} },
+    slots: { inject: (_slot, register) => register(), register: () => {} }
+  }
+  Object.defineProperty(ctx, 'uiSession', {
+    get() {
+      touched = true
+      return {}
+    }
+  })
+  assert.doesNotThrow(() => plugin.apply(ctx))
+  assert.equal(touched, false, 'the guarded uiSession.sessionStatus property must not be read directly')
+  for (const dispose of disposers) if (typeof dispose === 'function') dispose()
+})
+
 test('renderPlan keeps a glossed word, its gloss and the following punctuation together', () => {
   const pieces = t.textPieces('七月既望，苏子与客', [], [{ start: 2, end: 4, note: { word: '既望' } }])
   const plan = t.renderPlan(pieces)
@@ -625,4 +646,3 @@ test('aboutFor: the section author (组诗) or the volume author; per-section ba
   assert.equal(t.aboutFor(library, { id: 'broken', author: '坏文件' }, { id: 's1', meta: {} }).author, null, 'files with errors are skipped')
   assert.equal(t.aboutFor(library, { id: 'broken', author: '坏文件' }, { id: 's1', meta: {} }).background.length, 0)
 })
-

@@ -63,6 +63,7 @@ export function createWorkspaceChrome(ctx) {
   let slot = null;
   let tree = null;
   let header = null;
+  let nativeHost = null;
   let nativeRoot = null;
   let headerButton = null;
   let sectionLabel = null;
@@ -287,15 +288,23 @@ export function createWorkspaceChrome(ctx) {
       slot = null;
       tree = null;
       header = null;
+      nativeHost = null;
       nativeRoot = null;
       searchInput = null;
       return false;
     }
     tree = slot.querySelector(TREE_SELECTOR);
     if (!(tree instanceof HTMLElement)) tree = null;
-    nativeRoot = Array.from(slot.children).find(
+    // Since DSH 0.2.3-alpha.2 every list/single slot occupant sits in a
+    // [data-slot-item] root. Keep the host element for DOM insertion and the
+    // real workspace browser root for layout/header queries.
+    nativeHost = Array.from(slot.children).find(
       (child) => child instanceof HTMLElement && !child.hasAttribute('data-dsr-lower'),
-    );
+    ) ?? null;
+    nativeRoot = nativeHost?.hasAttribute('data-slot-item') === true
+      ? nativeHost.firstElementChild
+      : nativeHost;
+    if (!(nativeRoot instanceof HTMLElement)) nativeRoot = null;
     header = nativeRoot instanceof HTMLElement ? nativeRoot.firstElementChild : null;
     if (!(header instanceof HTMLElement)) header = null;
     // The wide header owns the search field; the rail composition has no such
@@ -306,19 +315,20 @@ export function createWorkspaceChrome(ctx) {
   }
 
   /**
-   * The portal container is a sibling of the native browser root inside the
-   * display:contents `sidebar.workspaces` anchor, so it lays out directly below
-   * the browser in `.regionArea`. It never enters the bottom `footArea` and the
-   * native header/list/dialog tree is never rewritten. Existing footer actions
+   * The portal container is a sibling of the slot occupant host (the
+   * [data-slot-item] root on current DSH) inside the display:contents
+   * `sidebar.workspaces` anchor, so it lays out directly below the browser in
+   * `.regionArea`. It never enters the bottom `footArea` and the native
+   * header/list/dialog tree is never rewritten. Existing footer actions
    * (session board, task board, settings) keep their positions.
    */
   function ensurePortalHost() {
-    if (slot === null || !(nativeRoot instanceof HTMLElement)) return null;
+    if (slot === null || !(nativeHost instanceof HTMLElement) || !(nativeRoot instanceof HTMLElement)) return null;
     if (
       portalHost !== null &&
       portalHost.isConnected &&
       portalHost.parentElement === slot &&
-      portalHost.previousElementSibling === nativeRoot
+      portalHost.previousElementSibling === nativeHost
     ) {
       return portalHost;
     }
@@ -326,7 +336,7 @@ export function createWorkspaceChrome(ctx) {
     const host = document.createElement('div');
     host.className = 'dsr-lower';
     host.setAttribute('data-dsr-lower', '');
-    slot.insertBefore(host, nativeRoot.nextSibling);
+    slot.insertBefore(host, nativeHost.nextSibling);
     portalHost = host;
     return host;
   }
@@ -685,6 +695,7 @@ export function createWorkspaceChrome(ctx) {
     slot = null;
     tree = null;
     header = null;
+    nativeHost = null;
     nativeRoot = null;
     searchInput = null;
     workspaceActivity = new Map();

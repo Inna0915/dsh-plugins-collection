@@ -99,6 +99,7 @@ function createWorkspaceChrome(ctx) {
   let slot = null;
   let tree = null;
   let header = null;
+  let nativeHost = null;
   let nativeRoot = null;
   let headerButton = null;
   let sectionLabel = null;
@@ -299,30 +300,33 @@ function createWorkspaceChrome(ctx) {
       slot = null;
       tree = null;
       header = null;
+      nativeHost = null;
       nativeRoot = null;
       searchInput = null;
       return false;
     }
     tree = slot.querySelector(TREE_SELECTOR);
     if (!(tree instanceof HTMLElement)) tree = null;
-    nativeRoot = Array.from(slot.children).find(
+    nativeHost = Array.from(slot.children).find(
       (child) => child instanceof HTMLElement && !child.hasAttribute("data-dsr-lower")
-    );
+    ) ?? null;
+    nativeRoot = nativeHost?.hasAttribute("data-slot-item") === true ? nativeHost.firstElementChild : nativeHost;
+    if (!(nativeRoot instanceof HTMLElement)) nativeRoot = null;
     header = nativeRoot instanceof HTMLElement ? nativeRoot.firstElementChild : null;
     if (!(header instanceof HTMLElement)) header = null;
     searchInput = header instanceof HTMLElement ? header.querySelector('input[type="text"]') : null;
     return true;
   }
   function ensurePortalHost() {
-    if (slot === null || !(nativeRoot instanceof HTMLElement)) return null;
-    if (portalHost !== null && portalHost.isConnected && portalHost.parentElement === slot && portalHost.previousElementSibling === nativeRoot) {
+    if (slot === null || !(nativeHost instanceof HTMLElement) || !(nativeRoot instanceof HTMLElement)) return null;
+    if (portalHost !== null && portalHost.isConnected && portalHost.parentElement === slot && portalHost.previousElementSibling === nativeHost) {
       return portalHost;
     }
     if (portalHost !== null) portalHost.remove();
     const host = document.createElement("div");
     host.className = "dsr-lower";
     host.setAttribute("data-dsr-lower", "");
-    slot.insertBefore(host, nativeRoot.nextSibling);
+    slot.insertBefore(host, nativeHost.nextSibling);
     portalHost = host;
     return host;
   }
@@ -638,6 +642,7 @@ function createWorkspaceChrome(ctx) {
     slot = null;
     tree = null;
     header = null;
+    nativeHost = null;
     nativeRoot = null;
     searchInput = null;
     workspaceActivity = /* @__PURE__ */ new Map();
@@ -984,6 +989,18 @@ function useChromeSnapshot(chrome) {
     chrome?.getSnapshot ?? getEmptyChrome
   );
 }
+function sessionStatusStoreOf(ctx) {
+  try {
+    const nested = ctx.get?.("uiSession.sessionStatus");
+    if (nested !== void 0) return nested;
+  } catch {
+  }
+  try {
+    return ctx.get?.("uiSession")?.sessionStatus;
+  } catch {
+    return void 0;
+  }
+}
 function RecentsPanel({ wide, ctx, chrome, workspacePins, usePanelInfo }) {
   if (wide === false) return null;
   const sessions = ctx.get("sessions");
@@ -1038,7 +1055,8 @@ function RecentsPanelConnected({
 }) {
   const sessionsSnapshot = useStoreSnapshot(sessionStore, getEmptySessions);
   const workspacesSnapshot = useStoreSnapshot(workspaceStore, getEmptyWorkspaces);
-  const statusSnapshot = useStoreSnapshot(ctx.get("uiSession")?.sessionStatus, getEmptyStatus);
+  const statusStore = sessionStatusStoreOf(ctx);
+  const statusSnapshot = useStoreSnapshot(statusStore, getEmptyStatus);
   const pinSnapshot = useStoreSnapshot(workspacePins, getEmptyPins);
   const pinnedWorkspaces = (0, import_react3.useMemo)(() => new Set(pinSnapshot.ids), [pinSnapshot]);
   const chromeState = useChromeSnapshot(chrome);
@@ -1218,7 +1236,7 @@ var STYLE_ATTRIBUTE = "data-dsh-sidebar-recents";
 var STYLE_ID = "dsh-sidebar-recents/styles";
 var SIDEBAR_CSS = (
   /* @sidebar-style */
-  ':root{--dshx-label-inset: 10px;--dshx-row-inset: 12px;--dshx-footer-inset: 2px;--dshx-icon-box: 18px;--dshx-icon-gap: 10px;--dshx-row-height: 38px;--dshx-rail-size: 36px}[data-slot="sidebar.footer.action"]:has(> .dshx-entry){display: flex !important;flex-direction: column;align-items: stretch;gap: 3px;width: 100%;min-width: 0}.dshx-entry{box-sizing: border-box;display: flex;align-items: center;gap: var(--dshx-icon-gap);width: 100%;min-width: 0;min-height: var(--dshx-row-height);margin: 0;padding: 0 calc(var(--dshx-row-inset) - var(--dshx-footer-inset));border: 0;border-radius: var(--dsw-radius-lg, 16px);background: transparent;color: var(--ink-2, var(--dsw-alias-label-secondary));font: inherit;font-size: var(--fs-strong, 14px);font-weight: 500;line-height: 22px;text-align: left;cursor: pointer;transition: background-color .14s ease, color .14s ease}.dshx-entry:hover{background: var(--hover, var(--dsw-alias-interactive-bg-hover));color: var(--ink, var(--dsw-alias-label-primary))}.dshx-entry:active{transform: translateY(1px)}.dshx-entry:focus-visible{outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));outline-offset: -2px}.dshx-entry[aria-current="page"]{background: var(--accent-tint, var(--dsw-alias-interactive-bg-hover));color: var(--primary, var(--dsw-alias-state-business-primary, currentColor))}.dshx-entry-icon{display: inline-flex;flex: none;align-items: center;justify-content: center;width: var(--dshx-icon-box);height: var(--dshx-icon-box)}.dshx-entry-icon svg{width: 16px;height: 16px}.dshx-entry-label{min-width: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap}.dshx-entry.dshx-rail{width: var(--dshx-rail-size);height: var(--dshx-rail-size);min-height: var(--dshx-rail-size);padding: 0;justify-content: center;align-self: center}'
+  ':root{--dshx-label-inset: 10px;--dshx-row-inset: 12px;--dshx-footer-inset: 2px;--dshx-icon-box: 18px;--dshx-icon-gap: 10px;--dshx-row-height: 38px;--dshx-rail-size: 36px}[data-slot="sidebar.footer.action"]:has(> .dshx-entry),[data-slot="sidebar.footer.action"]:has(> [data-slot-item] > .dshx-entry){display: flex !important;flex-direction: column;align-items: stretch;gap: 3px;width: 100%;min-width: 0}.dshx-entry{box-sizing: border-box;display: flex;align-items: center;gap: var(--dshx-icon-gap);width: 100%;min-width: 0;min-height: var(--dshx-row-height);margin: 0;padding: 0 calc(var(--dshx-row-inset) - var(--dshx-footer-inset));border: 0;border-radius: var(--dsw-radius-lg, 16px);background: transparent;color: var(--ink-2, var(--dsw-alias-label-secondary));font: inherit;font-size: var(--fs-strong, 14px);font-weight: 500;line-height: 22px;text-align: left;cursor: pointer;transition: background-color .14s ease, color .14s ease}.dshx-entry:hover{background: var(--hover, var(--dsw-alias-interactive-bg-hover));color: var(--ink, var(--dsw-alias-label-primary))}.dshx-entry:active{transform: translateY(1px)}.dshx-entry:focus-visible{outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));outline-offset: -2px}.dshx-entry[aria-current="page"]{background: var(--accent-tint, var(--dsw-alias-interactive-bg-hover));color: var(--primary, var(--dsw-alias-state-business-primary, currentColor))}.dshx-entry-icon{display: inline-flex;flex: none;align-items: center;justify-content: center;width: var(--dshx-icon-box);height: var(--dshx-icon-box)}.dshx-entry-icon svg{width: 16px;height: 16px}.dshx-entry-label{min-width: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap}.dshx-entry.dshx-rail{width: var(--dshx-rail-size);height: var(--dshx-rail-size);min-height: var(--dshx-rail-size);padding: 0;justify-content: center;align-self: center}'
 );
 var CSS = SIDEBAR_CSS + `
 [data-slot="sidebar.workspaces"] [data-dsr-hidden] {

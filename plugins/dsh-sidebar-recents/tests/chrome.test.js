@@ -267,6 +267,110 @@ test(
   },
 );
 
+test('chrome adapter handles a data-slot-item root around the workspace browser', async () => {
+  const { parseHTML, HTMLElement, HTMLInputElement, HTMLButtonElement } = linkedom;
+  const { document } = parseHTML('<html><body></body></html>');
+  const previous = {
+    document: globalThis.document,
+    HTMLElement: globalThis.HTMLElement,
+    HTMLInputElement: globalThis.HTMLInputElement,
+    HTMLButtonElement: globalThis.HTMLButtonElement,
+    MutationObserver: globalThis.MutationObserver,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame,
+  };
+  let frames = [];
+  globalThis.document = document;
+  globalThis.HTMLElement = HTMLElement;
+  globalThis.HTMLInputElement = HTMLInputElement;
+  globalThis.HTMLButtonElement = HTMLButtonElement;
+  globalThis.MutationObserver = class {
+    observe() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  };
+  globalThis.requestAnimationFrame = (callback) => {
+    frames.push(callback);
+    return frames.length;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+  const flushFrames = () => {
+    const queued = frames;
+    frames = [];
+    for (const callback of queued) callback();
+  };
+
+  try {
+    const groups = Array.from(
+      { length: 12 },
+      (_, index) =>
+        `<div class="group"><div class="hoverAnchor"><div data-row-key="workspace:w${index + 1}" role="treeitem" aria-expanded="true">w${index + 1}</div></div></div>`,
+    ).join('');
+    document.body.innerHTML = `
+      <div class="regionArea">
+        <div data-slot="sidebar.workspaces" style="display: contents">
+          <div data-slot-item style="display: contents">
+            <div class="root">
+              <div class="header">
+                <span>工作区</span>
+                <div class="search"><input type="text" /></div>
+                <div class="actions"></div>
+              </div>
+              <div class="listArea"><div class="treeBody"><div class="list" role="tree">${groups}</div></div></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    const ctx = {
+      get(name) {
+        if (name === 'uiWorkspace') return { view: { setGroupExpanded() {} } };
+        if (name === 'workspaces') {
+          return {
+            list: {
+              getSnapshot() {
+                return {
+                  items: Array.from({ length: 12 }, (_, index) => ({ workspaceId: `w${index + 1}` })),
+                  archivedSessionIds: [],
+                };
+              },
+            },
+          };
+        }
+        return undefined;
+      },
+    };
+
+    const chrome = createWorkspaceChrome(ctx);
+    chrome.attach();
+    flushFrames();
+
+    const slot = document.querySelector('[data-slot="sidebar.workspaces"]');
+    const itemRoot = slot.querySelector('[data-slot-item]');
+    const root = itemRoot.querySelector('.root');
+    const portalHost = chrome.getPortalHost();
+    assert.equal(chrome.getSnapshot().total, 12);
+    assert.ok(root.hasAttribute('data-dsr-workspace-root'));
+    assert.equal(root.querySelectorAll('[role="tree"] > .group').filter((group) => group.hasAttribute('data-dsr-hidden')).length, 7);
+    assert.equal(portalHost.parentElement, slot);
+    assert.equal(portalHost.previousElementSibling, itemRoot);
+    assert.equal(itemRoot.querySelector('.dsr-lower'), null, 'the portal stays beside the slot item root');
+
+    chrome.dispose();
+    assert.equal(root.hasAttribute('data-dsr-workspace-root'), false);
+    assert.equal(slot.querySelector('.dsr-lower'), null);
+  } finally {
+    globalThis.document = previous.document;
+    globalThis.HTMLElement = previous.HTMLElement;
+    globalThis.HTMLInputElement = previous.HTMLInputElement;
+    globalThis.HTMLButtonElement = previous.HTMLButtonElement;
+    globalThis.MutationObserver = previous.MutationObserver;
+    globalThis.requestAnimationFrame = previous.requestAnimationFrame;
+    globalThis.cancelAnimationFrame = previous.cancelAnimationFrame;
+  }
+});
+
 test('openRecentSession calls the host navigation service with the original id only', () => {
   const opened = [];
   const ctx = {
