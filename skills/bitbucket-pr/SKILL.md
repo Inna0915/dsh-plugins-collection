@@ -72,10 +72,11 @@ node "<skill-dir>/scripts/bitbucket-pr.mjs" inspect "<repoPath>"
 - `merge`、`decline` 属于影响共享分支或关闭评审流的高影响操作：**必须先执行 `view <prId> [repoPath] --merge-check`** 核对评审状态、冲突、构建与 vetoes，向用户展示摘要并得到明确确认后再执行。
 - 仅当用户本轮指令已明确指定具体 PR 编号并要求执行（如“把 PR #18 合了”）且 `merge-check` 无阻断时，才直接推进。
 
-### 3. 回归与文档同步轻核对（按需触发）
+### 3. 回归与四道文档联动轻核对（按需触发）
 
-仅当目标仓库已接入回归验证与文档同步规范（如仓库 `AGENTS.md` 或 `docs/rules/回归验证与文档同步规范`）时，提 PR 前快速核对并在 PR 描述或汇报中简要写明结论：
-- **回归验证**：结合本次 `git diff` 按仓库规范判定回归档位并完成对应单测或定向回归（无关小改 0 档免重跑，日常提交无需重刷全量基线报告）。
-- **用例库**：自检项目回归测试用例库是否需新增或修订用例。
-- **Action 清单联动**：若改动涉及 Action 类或参数配置，先跑 `node fms/test/fms_standard_regression/tools/action_catalog.mjs` 核对差异，并自检平台 `FMS-Action 清单`（Confluence `69928217` 1+7 页）及项目定制 Action 页是否需同步更新。
-- **文档同步**：自检功能使用说明与对外接口文档（含全量接口页与分模块/分 Controller 页双页联动）是否需同步更新；如无需更新亦须一句话写明原因。
+仅当目标仓库为 FMS 系列仓库（`fms` / `fms-front` / `fms-p*`）或已接入回归验证与文档同步规范（如仓库 `AGENTS.md` 或 `docs/rules/回归验证与文档同步规范`）时，创建 PR 前按 `fms-regression-ops` 快速完成回归档位判定与「**四道文档联动**」检查，并在 PR 描述的检查项/变更说明中写明已同步项或无需更新理由：
+- **回归验证**：结合本次改动与 `py -B -X utf8 fms/test/fms_standard_regression/cli.py impact --since origin/<target>` 按仓库规范判定回归档位并完成对应单测或定向回归（无关小改 0 档免重跑，日常提交无需重刷全量基线报告）。
+- **① 接口联动**：自检对外 Controller 或仓内 `doc/*.md` 接口文档变动，必要时跑 `tools/api_inventory.mjs`，核对 `FMS-03` 总览/全量页/分 Controller 页及项目接口页。
+- **② Action 清单联动**：若改动涉及 Action 类或 `@FieldInfo` 参数，先跑 `node fms/test/fms_standard_regression/tools/action_catalog.mjs --since origin/<target>` 核对差异，自检平台 `FMS-Action 清单`（Confluence `69928217` 1+7 页）及项目定制 Action 页。
+- **③ 用例库与说明联动**：自检《FMS 回归测试用例库》（`130716005` 及对应模块子页）与 `FMS-02` 功能使用说明是否需新增或修订。
+- **④ 菜单与按钮权限联动**：若改动涉及 `*MenuInitialService.java`、菜单路由或按钮权限码，先跑 `node fms/test/fms_standard_regression/tools/menu_catalog.mjs --since origin/<target>` 感知变动；若 `hasProductChanges=true`，同步核查更新《FMS-功能菜单》（`47689150`）、《操作手册》（`130717015` 对应叶页）与《FMS-PC 按钮功能权限》（`102209227`），项目菜单归口项目文档不混入产品主表。
