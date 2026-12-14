@@ -34,7 +34,6 @@ const ReactDomStub = {
 const exportsObject = loaded.factory((name) => {
   if (name === 'react') return ReactStub;
   if (name === 'react-dom') return ReactDomStub;
-  if (name === '@deepseek-ai/dsh-client-ui-primitives') return { StateDot() {} };
   if (name === '@deepseek-ai/dsh-client-store') return {
     createSnapshotStore(initial) {
       return { getSnapshot: () => initial, subscribe: () => () => {}, set() {} };

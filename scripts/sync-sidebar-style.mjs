@@ -1,4 +1,5 @@
-// Write shared/sidebar.css into every plugin that draws in the left sidebar.
+// Write shared/sidebar.css into the remaining footer-action / sidebar-geometry
+// consumers (main-panel entries now use the native sidebar.panellist).
 //
 //   node scripts/sync-sidebar-style.mjs           update the marked string in each consumer
 //   node scripts/sync-sidebar-style.mjs --check   exit 1 when any consumer is out of date
@@ -11,10 +12,6 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const CONSUMERS = [
-  'plugins/dsh-project-package/src/client/index.jsx',
-  'plugins/codex-monitor/client.js',
-  'plugins/jira-flow/src/client/dsh.tsx',
-  'plugins/dsh-vibe-reader/client.js',
   'plugins/meal-panel/client.js',
   'plugins/dsh-sidebar-recents/src/client/styles.js'
 ]

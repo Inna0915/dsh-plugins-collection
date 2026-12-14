@@ -62,3 +62,30 @@ test('a sessionless workspace does not navigate or create a hidden board', () =>
   assert.throws(() => openWorkspaceBoard(state.host, state.commit), /先在工作区打开一个会话/);
   assert.deepEqual(state.calls, []);
 });
+
+test('falls back to the current Session id when the mounted snapshot is gone', () => {
+  const state = fixture();
+  delete state.host.sidebarRight.mounted;
+  openWorkspaceBoard(state.host, state.commit);
+  assert.deepEqual(state.calls, [
+    ['selectPanel', null],
+    ['openTab', BOARD_TAB_KIND, { preferNewPane: true }],
+  ]);
+});
+
+test('opens a fresh tab when the host does not publish a tab inventory', () => {
+  const state = fixture();
+  delete state.host.sidebarRight.openTabs;
+  openWorkspaceBoard(state.host, state.commit);
+  assert.deepEqual(state.calls, [
+    ['selectPanel', null],
+    ['openTab', BOARD_TAB_KIND, { preferNewPane: true }],
+  ]);
+});
+
+test('reports an actionable error without leaving the main panel when tabs are unsupported', () => {
+  const state = fixture();
+  delete state.host.sidebarRight.openTab;
+  assert.throws(() => openWorkspaceBoard(state.host, state.commit), /不支持右侧栏标签/);
+  assert.deepEqual(state.calls, []);
+});

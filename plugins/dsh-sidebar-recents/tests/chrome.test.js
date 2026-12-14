@@ -312,13 +312,13 @@ test('chrome adapter handles a data-slot-item root around the workspace browser'
       <div class="regionArea">
         <div data-slot="sidebar.workspaces" style="display: contents">
           <div data-slot-item style="display: contents">
-            <div class="root">
-              <div class="header">
-                <span>工作区</span>
-                <div class="search"><input type="text" /></div>
+            <div class="hash_root">
+              <div class="hash_header" data-sidebar-workspace-header>
+                <span class="hash_sectionLabel">工作区</span>
+                <div class="hash_searchSlot"><input type="text" /></div>
                 <div class="actions"></div>
               </div>
-              <div class="listArea"><div class="treeBody"><div class="list" role="tree">${groups}</div></div></div>
+              <div class="hash_listArea" data-sidebar-list-area><div class="treeBody"><div class="list" role="tree">${groups}</div></div></div>
             </div>
           </div>
         </div>
@@ -348,7 +348,7 @@ test('chrome adapter handles a data-slot-item root around the workspace browser'
 
     const slot = document.querySelector('[data-slot="sidebar.workspaces"]');
     const itemRoot = slot.querySelector('[data-slot-item]');
-    const root = itemRoot.querySelector('.root');
+    const root = itemRoot.querySelector('.hash_root');
     const portalHost = chrome.getPortalHost();
     assert.equal(chrome.getSnapshot().total, 12);
     assert.ok(root.hasAttribute('data-dsr-workspace-root'));

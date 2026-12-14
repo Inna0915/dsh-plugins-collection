@@ -297,6 +297,28 @@ const CSS = SIDEBAR_CSS + `
 .dsr-workspace-activity {
   margin: 0 4px;
 }
+.dsr-state-dot {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-warn-primary, #d69e2e);
+}
+.dsr-state-dot[data-state='ongoing'] {
+  width: 14px;
+  height: 14px;
+  background: transparent;
+  border: 1.5px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: var(--dsw-alias-label-secondary, #666);
+  animation: dsr-state-spin 1.3s linear infinite;
+}
+@keyframes dsr-state-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dsr-state-dot[data-state='ongoing'] { animation: none; }
+}
 .dsr-recent-title {
   display: block;
   min-width: 0;

@@ -1,10 +1,10 @@
 {
   "name": "dsh-vibe-reader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "闲庭：在 DSH Desktop 右侧栏，趁 Agent 运行的间隙读、背完整的古诗文",
   "type": "module",
   "engines": {
-    "dsh": ">=0.2.2-rc.1"
+    "dsh": ">=0.3.0-rc.2"
   },
   "scripts": {
     "test": "node --test",
@@ -17,6 +17,7 @@
     "./package.json": "./package.json"
   },
   "dsh": {
+    "manifestVersion": 1,
     "bundle": {
       "patch": "./cordis.patch.yml"
     },

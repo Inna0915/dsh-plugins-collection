@@ -5,6 +5,7 @@ import { RecentsPanel } from './recents-panel.js';
 import { injectStyles } from './styles.js';
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store';
 import { createWorkspacePinStore } from '../core/pins.js';
+import { dshRegisterFooterAction } from '../../../../shared/sidebar-entry.js';
 
 /**
  * Client plugin body. `sidebar.workspaces` is a single official occupant, so
@@ -28,14 +29,9 @@ export function apply(ctx) {
     'sidebar-recents: styles and chrome',
   );
 
-  ctx.slots.inject('sidebar.footer.action', () =>
-    ctx.slots.register(
-      {
-        name: 'sidebar.footer.action',
-        id: 'sidebar-recents',
-        order: 20,
-      },
-      (props) => React.createElement(RecentsPanel, { ...props, ctx, chrome, workspacePins }),
-    ),
+  dshRegisterFooterAction(
+    ctx,
+    { id: 'sidebar-recents', order: 20 },
+    (props) => React.createElement(RecentsPanel, { ...props, ctx, chrome, workspacePins }),
   );
 }

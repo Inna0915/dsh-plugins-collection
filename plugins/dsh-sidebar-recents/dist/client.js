@@ -312,7 +312,7 @@ function createWorkspaceChrome(ctx) {
     ) ?? null;
     nativeRoot = nativeHost?.hasAttribute("data-slot-item") === true ? nativeHost.firstElementChild : nativeHost;
     if (!(nativeRoot instanceof HTMLElement)) nativeRoot = null;
-    header = nativeRoot instanceof HTMLElement ? nativeRoot.firstElementChild : null;
+    header = nativeRoot instanceof HTMLElement ? nativeRoot.querySelector("[data-sidebar-workspace-header]") ?? nativeRoot.firstElementChild : null;
     if (!(header instanceof HTMLElement)) header = null;
     searchInput = header instanceof HTMLElement ? header.querySelector('input[type="text"]') : null;
     return true;
@@ -343,7 +343,7 @@ function createWorkspaceChrome(ctx) {
     if (slot?.parentElement && nativeRoot instanceof HTMLElement) {
       elements.set(slot.parentElement, "data-dsr-region");
       elements.set(nativeRoot, "data-dsr-workspace-root");
-      const body = Array.from(nativeRoot.children).find(
+      const body = nativeRoot.querySelector("[data-sidebar-list-area]") ?? Array.from(nativeRoot.children).find(
         (child) => child !== header && (tree ? child.contains(tree) : child === header?.nextElementSibling)
       );
       if (body) elements.set(body, "data-dsr-workspace-body");
@@ -393,7 +393,7 @@ function createWorkspaceChrome(ctx) {
     return searchInput instanceof HTMLInputElement && searchInput.value.trim() !== "";
   }
   function ensureSectionToggle() {
-    const label = Array.from(header?.children ?? []).find((child) => child.tagName === "SPAN");
+    const label = header?.querySelector('[class*="_sectionLabel"]') ?? Array.from(header?.children ?? []).find((child) => child.tagName === "SPAN");
     if (label !== sectionLabel) {
       removeSectionToggle();
       if (!label) return;
@@ -446,7 +446,7 @@ function createWorkspaceChrome(ctx) {
     button.title = COLLAPSE_LABEL;
     button.innerHTML = COLLAPSE_SVG;
     button.addEventListener("click", onCollapseAllClick);
-    const searchSlot = Array.from(header.children).find(
+    const searchSlot = header.querySelector('[class*="_searchSlot"]') ?? Array.from(header.children).find(
       (child) => child instanceof HTMLElement && child.tagName === "DIV"
     );
     if (searchSlot !== void 0) header.insertBefore(button, searchSlot);
@@ -904,10 +904,9 @@ function buildWorkspaceActivity(sessionActivity, memberships) {
 
 // src/client/activity-indicator.js
 var import_react = __toESM(require("react"), 1);
-var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 function ActivityIndicator({ activity }) {
   if (!activity) return null;
-  return /* @__PURE__ */ import_react.default.createElement("span", { className: "dsr-activity", role: "img", "aria-label": activity.label, title: activity.label }, /* @__PURE__ */ import_react.default.createElement(import_dsh_client_ui_primitives.StateDot, { state: activity.state }));
+  return /* @__PURE__ */ import_react.default.createElement("span", { className: "dsr-activity", role: "img", "aria-label": activity.label, title: activity.label }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dsr-state-dot", "data-state": activity.state, "aria-hidden": "true" }));
 }
 
 // src/client/pin-button.js
@@ -1001,37 +1000,65 @@ function sessionStatusStoreOf(ctx) {
     return void 0;
   }
 }
-function RecentsPanel({ wide, ctx, chrome, workspacePins, usePanelInfo }) {
+function RecentsPanel({ wide, ctx, chrome, workspacePins, usePanelInfo, useSessionStatus }) {
   if (wide === false) return null;
   const sessions = ctx.get("sessions");
   const workspaces = ctx.get("workspaces");
   if (sessions?.list === void 0 || workspaces?.list === void 0) return null;
+  const base = {
+    ctx,
+    chrome,
+    workspacePins,
+    sessionStore: sessions.list,
+    workspaceStore: workspaces.list
+  };
+  if (typeof useSessionStatus === "function") {
+    return /* @__PURE__ */ import_react3.default.createElement(
+      RecentsPanelWithStatus,
+      {
+        ...base,
+        usePanelInfo,
+        useSessionStatus
+      }
+    );
+  }
+  const statusStore = sessionStatusStoreOf(ctx);
   if (typeof usePanelInfo === "function") {
     return /* @__PURE__ */ import_react3.default.createElement(
       RecentsPanelWithPanelInfo,
       {
-        ctx,
-        chrome,
-        workspacePins,
+        ...base,
         usePanelInfo,
-        sessionStore: sessions.list,
-        workspaceStore: workspaces.list
+        statusStore
       }
     );
   }
   return /* @__PURE__ */ import_react3.default.createElement(
     RecentsPanelConnected,
     {
-      ctx,
-      chrome,
-      workspacePins,
+      ...base,
       panelActive: false,
-      sessionStore: sessions.list,
-      workspaceStore: workspaces.list
+      statusStore
     }
   );
 }
-function RecentsPanelWithPanelInfo({ ctx, chrome, workspacePins, usePanelInfo, sessionStore, workspaceStore }) {
+function RecentsPanelWithStatus({ ctx, chrome, workspacePins, usePanelInfo, useSessionStatus, sessionStore, workspaceStore }) {
+  const panelActive = typeof usePanelInfo === "function" ? usePanelInfo((info) => info?.activePanelId !== null) : false;
+  const statusSnapshot = useSessionStatus((snapshot) => snapshot);
+  return /* @__PURE__ */ import_react3.default.createElement(
+    RecentsPanelConnected,
+    {
+      ctx,
+      chrome,
+      workspacePins,
+      panelActive: panelActive === true,
+      sessionStore,
+      workspaceStore,
+      statusSnapshot
+    }
+  );
+}
+function RecentsPanelWithPanelInfo({ ctx, chrome, workspacePins, usePanelInfo, sessionStore, workspaceStore, statusStore }) {
   const panelActive = usePanelInfo((info) => info?.activePanelId !== null);
   return /* @__PURE__ */ import_react3.default.createElement(
     RecentsPanelConnected,
@@ -1041,7 +1068,8 @@ function RecentsPanelWithPanelInfo({ ctx, chrome, workspacePins, usePanelInfo, s
       workspacePins,
       panelActive: panelActive === true,
       sessionStore,
-      workspaceStore
+      workspaceStore,
+      statusStore
     }
   );
 }
@@ -1051,12 +1079,14 @@ function RecentsPanelConnected({
   workspacePins,
   panelActive,
   sessionStore,
-  workspaceStore
+  workspaceStore,
+  statusStore,
+  statusSnapshot
 }) {
   const sessionsSnapshot = useStoreSnapshot(sessionStore, getEmptySessions);
   const workspacesSnapshot = useStoreSnapshot(workspaceStore, getEmptyWorkspaces);
-  const statusStore = sessionStatusStoreOf(ctx);
-  const statusSnapshot = useStoreSnapshot(statusStore, getEmptyStatus);
+  const legacyStatusSnapshot = useStoreSnapshot(statusStore, getEmptyStatus);
+  const effectiveStatus = statusSnapshot ?? legacyStatusSnapshot;
   const pinSnapshot = useStoreSnapshot(workspacePins, getEmptyPins);
   const pinnedWorkspaces = (0, import_react3.useMemo)(() => new Set(pinSnapshot.ids), [pinSnapshot]);
   const chromeState = useChromeSnapshot(chrome);
@@ -1077,8 +1107,8 @@ function RecentsPanelConnected({
     [sessionsSnapshot, workspacesSnapshot, panelActive]
   );
   const sessionActivity = (0, import_react3.useMemo)(
-    () => buildSessionActivity(sessionsSnapshot, statusSnapshot, workspacesSnapshot.archivedSessionIds),
-    [sessionsSnapshot, statusSnapshot, workspacesSnapshot.archivedSessionIds]
+    () => buildSessionActivity(sessionsSnapshot, effectiveStatus, workspacesSnapshot.archivedSessionIds),
+    [sessionsSnapshot, effectiveStatus, workspacesSnapshot.archivedSessionIds]
   );
   const workspaceActivityIndex = (0, import_react3.useMemo)(
     () => buildWorkspaceActivityIndex(workspacesSnapshot),
@@ -1530,6 +1560,28 @@ var CSS = SIDEBAR_CSS + `
 .dsr-workspace-activity {
   margin: 0 4px;
 }
+.dsr-state-dot {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-warn-primary, #d69e2e);
+}
+.dsr-state-dot[data-state='ongoing'] {
+  width: 14px;
+  height: 14px;
+  background: transparent;
+  border: 1.5px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: var(--dsw-alias-label-secondary, #666);
+  animation: dsr-state-spin 1.3s linear infinite;
+}
+@keyframes dsr-state-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dsr-state-dot[data-state='ongoing'] { animation: none; }
+}
 .dsr-recent-title {
   display: block;
   min-width: 0;
@@ -1581,6 +1633,15 @@ function injectStyles() {
 
 // src/client/index.js
 var import_dsh_client_store = require("@deepseek-ai/dsh-client-store");
+
+// ../../shared/sidebar-entry.js
+function dshRegisterFooterAction(ctx, { id, order, label }, Component) {
+  const options = { name: "sidebar.footer.action", id, order };
+  if (label !== void 0) options.label = label;
+  ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register(options, Component));
+}
+
+// src/client/index.js
 var inject = ["slots", "sessions", "workspaces", "uiWorkspace", "uiSession"];
 function apply(ctx) {
   const disposeStyles = injectStyles();
@@ -1594,16 +1655,10 @@ function apply(ctx) {
     },
     "sidebar-recents: styles and chrome"
   );
-  ctx.slots.inject(
-    "sidebar.footer.action",
-    () => ctx.slots.register(
-      {
-        name: "sidebar.footer.action",
-        id: "sidebar-recents",
-        order: 20
-      },
-      (props) => import_react4.default.createElement(RecentsPanel, { ...props, ctx, chrome, workspacePins })
-    )
+  dshRegisterFooterAction(
+    ctx,
+    { id: "sidebar-recents", order: 20 },
+    (props) => import_react4.default.createElement(RecentsPanel, { ...props, ctx, chrome, workspacePins })
   );
 }
 

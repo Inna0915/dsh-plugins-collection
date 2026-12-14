@@ -14,7 +14,7 @@ import { createLunchReminder } from './reminder.js'
 /** Hard dependency: the HTTP carrier is how the Client half reaches this file. */
 export const inject = ['webServer']
 
-const VERSION = '1.0.0'
+const VERSION = '1.0.1'
 const API_PREFIX = '/meal/api'
 const DEFAULT_BASE_URL = 'http://172.18.10.59:8081/app'
 const SETTINGS_FILE = path.join(os.homedir(), '.dsh', 'meal-panel-settings.json')

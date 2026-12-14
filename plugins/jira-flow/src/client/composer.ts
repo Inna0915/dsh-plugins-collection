@@ -1,30 +1,8 @@
 import type { ComposerDraft } from '../types.js';
+import { currentBinding } from './host.js';
+import type { ComposerHost } from './host.js';
 
-interface Insertion {
-  start: number;
-  end: number;
-  draftRev: number;
-}
-interface InputActions {
-  captureInsertion(): Insertion;
-  insertText(text: string, span: Insertion): boolean;
-  addAttachments(ids: string[]): boolean;
-  persistDraft(): void;
-}
-interface Binding {
-  key?: string;
-  props: { inputActions?: InputActions };
-  ctx?: {
-    get(name: 'conversation'): {
-      createDrafts(sessionId: string, files: File[]): { id: string }[];
-      releaseDraftAttachments(attachments: { id: string }[]): void;
-    };
-  };
-}
-export interface ComposerHost {
-  uiSession: { adapter: { current: { getSnapshot(): Binding } } };
-  layout: { selectPanel(id: string | null): void };
-}
+export type { ComposerHost } from './host.js';
 export type CaptureComposer = () => (draft: ComposerDraft) => string[];
 
 /** Capture the destination, never its draft: keep edits made while Jira is loading. */
@@ -32,15 +10,15 @@ export function captureCurrentComposer(
   host: ComposerHost,
   ownerSession?: string,
 ): ReturnType<CaptureComposer> {
-  const captured = host.uiSession.adapter.current.getSnapshot();
-  const actions = captured.props.inputActions;
-  if (!captured.key || !actions) throw new Error('请先选择一个 DSH 会话，再添加任务');
+  const captured = currentBinding(host);
+  const actions = captured?.props.inputActions;
+  if (!captured?.key || !actions) throw new Error('请先选择一个 DSH 会话，再添加任务');
   if (ownerSession && ownerSession !== captured.key) throw new Error('请切回此看板所属的会话后添加');
   let applied = false;
   return (draft) => {
     if (applied) throw new Error('此批任务已经添加，请在会话输入框查看');
-    const current = host.uiSession.adapter.current.getSnapshot();
-    if (current.key !== captured.key || current.props.inputActions !== actions)
+    const current = currentBinding(host);
+    if (!current || current.key !== captured.key || current.props.inputActions !== actions)
       throw new Error('当前会话已切换，任务包已保留，请在目标会话中重新添加');
     const conversation = current.ctx?.get('conversation');
     if (draft.images.length && !conversation) throw new Error('当前宿主不支持图片附件，请使用图文任务包');

@@ -6,19 +6,47 @@ window.__ModuleLoader__.load({
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 
     const React = require("react");
-    const primitives = require("@deepseek-ai/dsh-client-ui-primitives");
-    const VERSION = "0.6.0";
+    const VERSION = "0.7.0";
     const MAIN_PANEL_ID = "codex-monitor";
     const RUNNING_TAB_ID = "codex-monitor/running";
     const RUNNING_TAB_KIND = "codex-monitor-running";
     const RUNNING_TAB_LABEL = "运行中的会话";
-    const MonitorIcon = primitives.IconChecklistOutlineRegular || primitives.IconChecklistOutline14;
-    const RefreshIcon = primitives.IconRefreshOutlineRegular || primitives.IconRefreshOutline16;
-    const SearchIcon = primitives.IconSearchOutlineRegular || primitives.IconSearchOutline16;
-    const CloseIcon = primitives.IconCloseOutlineRegular || primitives.IconCloseOutline16;
-
-    // Left-sidebar entry: shared/sidebar.css (synced by scripts/sync-sidebar-style.mjs; edit there, not here).
-    const SIDEBAR_CSS = /* @sidebar-style */ ":root{--dshx-label-inset: 10px;--dshx-row-inset: 12px;--dshx-footer-inset: 2px;--dshx-icon-box: 18px;--dshx-icon-gap: 10px;--dshx-row-height: 38px;--dshx-rail-size: 36px}[data-slot=\"sidebar.footer.action\"]:has(> .dshx-entry),[data-slot=\"sidebar.footer.action\"]:has(> [data-slot-item] > .dshx-entry){display: flex !important;flex-direction: column;align-items: stretch;gap: 3px;width: 100%;min-width: 0}.dshx-entry{box-sizing: border-box;display: flex;align-items: center;gap: var(--dshx-icon-gap);width: 100%;min-width: 0;min-height: var(--dshx-row-height);margin: 0;padding: 0 calc(var(--dshx-row-inset) - var(--dshx-footer-inset));border: 0;border-radius: var(--dsw-radius-lg, 16px);background: transparent;color: var(--ink-2, var(--dsw-alias-label-secondary));font: inherit;font-size: var(--fs-strong, 14px);font-weight: 500;line-height: 22px;text-align: left;cursor: pointer;transition: background-color .14s ease, color .14s ease}.dshx-entry:hover{background: var(--hover, var(--dsw-alias-interactive-bg-hover));color: var(--ink, var(--dsw-alias-label-primary))}.dshx-entry:active{transform: translateY(1px)}.dshx-entry:focus-visible{outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));outline-offset: -2px}.dshx-entry[aria-current=\"page\"]{background: var(--accent-tint, var(--dsw-alias-interactive-bg-hover));color: var(--primary, var(--dsw-alias-state-business-primary, currentColor))}.dshx-entry-icon{display: inline-flex;flex: none;align-items: center;justify-content: center;width: var(--dshx-icon-box);height: var(--dshx-icon-box)}.dshx-entry-icon svg{width: 16px;height: 16px}.dshx-entry-label{min-width: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap}.dshx-entry.dshx-rail{width: var(--dshx-rail-size);height: var(--dshx-rail-size);min-height: var(--dshx-rail-size);padding: 0;justify-content: center;align-self: center}" /* @sidebar-style-end */;
+    function iconSvg(size, children) {
+      return React.createElement("svg", {
+        width: size,
+        height: size,
+        viewBox: "0 0 24 24",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 1.6,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        "aria-hidden": true,
+      }, children);
+    }
+    function MonitorIcon({ size = 16 } = {}) {
+      return iconSvg(size, [
+        React.createElement("rect", { key: "frame", x: 4, y: 3.5, width: 16, height: 17, rx: 3 }),
+        React.createElement("path", { key: "checks", d: "m8 8 1.4 1.4L12 6.8M8 13l1.4 1.4L12 11.8M8 18l1.4 1.4L12 16.8M14.5 8H17M14.5 13H17M14.5 18H17" })
+      ]);
+    }
+    function RefreshIcon({ size = 16 } = {}) {
+      return iconSvg(size, [
+        React.createElement("path", { key: "arc", d: "M20 11a8 8 0 1 0-2.3 5.7" }),
+        React.createElement("path", { key: "head", d: "M20 4v7h-7" })
+      ]);
+    }
+    function SearchIcon({ size = 16 } = {}) {
+      return iconSvg(size, [
+        React.createElement("circle", { key: "lens", cx: 10.5, cy: 10.5, r: 6.5 }),
+        React.createElement("path", { key: "handle", d: "m15.5 15.5 4.5 4.5" })
+      ]);
+    }
+    function CloseIcon({ size = 16 } = {}) {
+      return iconSvg(size, [
+        React.createElement("path", { key: "cross", d: "M6 6l12 12M18 6 6 18" })
+      ]);
+    }
     const POLL_MS = 5000;
     const REFRESH_POLL_MS = 200;
     const REQUEST_TIMEOUT_MS = 15000;
@@ -833,23 +861,6 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function MonitorEntry(props) {
-      const wide = props.wide === true;
-      // Highlighted while the board is the open main panel, like the host navigation rows.
-      const active = typeof props.usePanelInfo === "function" ? props.usePanelInfo((info) => info?.activePanelId === MAIN_PANEL_ID) : false;
-      return React.createElement("button", {
-          type: "button",
-          className: wide ? "dshx-entry" : "dshx-entry dshx-rail",
-          title: wide ? undefined : "会话看板",
-          "aria-label": "打开会话看板",
-          "aria-current": active ? "page" : undefined,
-          onClick: props.onOpen
-        },
-          React.createElement("span", { className: "dshx-entry-icon" }, React.createElement(MonitorIcon, null)),
-          wide ? React.createElement("span", { className: "dshx-entry-label" }, "会话看板") : null
-      );
-    }
-
     const RUNNING_CSS = `
       .cdm-runningEntry{display:grid;place-items:center;width:30px;height:30px;padding:6px;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer}
       .cdm-runningEntry:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12))}
@@ -938,7 +949,37 @@ window.__ModuleLoader__.load({
       if (existing) sidebar.focus(existing.tabId);
     }
 
-    const inject = ["slots", "layout", "sidebarRight", "sidebarRightTabs"];
+    // Sidebar registration helpers: shared/sidebar-entry.js (synced by scripts/sync-sidebar-entry.mjs; edit there, not here).
+    /* @sidebar-entry */
+/**
+ * Register a global main panel and its native sidebar nav row.
+ * DSH 0.3's `sidebar.panellist` owns the row (icon, label, active state and
+ * click), so plugins only provide the icon component and the panel body.
+ */
+function dshRegisterMainPanel(ctx, { id, order, label, Icon, Panel }) {
+  ctx.slots.inject('main', () =>
+    ctx.slots.register({ name: 'main', key: id, id, label }, Panel),
+  );
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register(
+      { name: 'sidebar.panellist', id, order, label },
+      Icon,
+    ),
+  );
+}
+
+/**
+ * Register a DSH 0.3 footer action (used by entries that are not built-in
+ * global panels, such as the meal summary and the recents section).
+ */
+function dshRegisterFooterAction(ctx, { id, order, label }, Component) {
+  const options = { name: 'sidebar.footer.action', id, order };
+  if (label !== undefined) options.label = label;
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register(options, Component));
+}
+/* @sidebar-entry-end */
+
+    const inject = ["slots", "sidebarRight", "sidebarRightTabs"];
     function apply(ctx) {
       function RunningEntry() {
         const [error, setError] = React.useState("");
@@ -958,7 +999,7 @@ window.__ModuleLoader__.load({
 
       const style = document.createElement("style");
       style.dataset.plugin = "codex-monitor/client";
-      style.textContent = CSS + PREVIEW_CSS + RUNNING_CSS + SIDEBAR_CSS;
+      style.textContent = CSS + PREVIEW_CSS + RUNNING_CSS;
       document.head.appendChild(style);
       ctx.effect(() => () => style.remove(), "codex-monitor: stylesheet");
       ctx.effect(() => ctx.sidebarRightTabs.register({
@@ -974,14 +1015,13 @@ window.__ModuleLoader__.load({
       ctx.effect(() => ctx.slots.inject("conversation.session.header.actions", () => ctx.slots.register(
         { name: "conversation.session.header.actions", id: RUNNING_TAB_ID, order: 34 }, RunningEntry
       )), "codex-monitor: conversation entry");
-      ctx.slots.inject("main", () => ctx.slots.register(
-        { name: "main", key: MAIN_PANEL_ID, id: MAIN_PANEL_ID, label: "会话看板" },
-        BoardPanel
-      ));
-      ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register(
-        { name: "sidebar.footer.action", id: "codex-monitor", order: -4, label: "会话看板" },
-        (slotProps) => React.createElement(MonitorEntry, { ...slotProps, onOpen: () => ctx.layout.selectPanel(MAIN_PANEL_ID) })
-      ));
+      dshRegisterMainPanel(ctx, {
+        id: MAIN_PANEL_ID,
+        order: 30,
+        label: "会话看板",
+        Icon: MonitorIcon,
+        Panel: BoardPanel
+      });
     }
 
     exports.safeLink = safeLink;

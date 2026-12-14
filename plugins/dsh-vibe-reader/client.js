@@ -2,8 +2,35 @@ window.__ModuleLoader__.load({
   id: 'dsh-vibe-reader',
   factory(require) {
     const { createElement: h, useEffect, useMemo, useRef, useState, useSyncExternalStore } = require('react')
-    let primitives = null
-    try { primitives = require('@deepseek-ai/dsh-client-ui-primitives') || null } catch { primitives = null }
+    // Sidebar registration helpers: shared/sidebar-entry.js (synced by scripts/sync-sidebar-entry.mjs; edit there, not here).
+    /* @sidebar-entry */
+/**
+ * Register a global main panel and its native sidebar nav row.
+ * DSH 0.3's `sidebar.panellist` owns the row (icon, label, active state and
+ * click), so plugins only provide the icon component and the panel body.
+ */
+function dshRegisterMainPanel(ctx, { id, order, label, Icon, Panel }) {
+  ctx.slots.inject('main', () =>
+    ctx.slots.register({ name: 'main', key: id, id, label }, Panel),
+  );
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register(
+      { name: 'sidebar.panellist', id, order, label },
+      Icon,
+    ),
+  );
+}
+
+/**
+ * Register a DSH 0.3 footer action (used by entries that are not built-in
+ * global panels, such as the meal summary and the recents section).
+ */
+function dshRegisterFooterAction(ctx, { id, order, label }, Component) {
+  const options = { name: 'sidebar.footer.action', id, order };
+  if (label !== undefined) options.label = label;
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register(options, Component));
+}
+/* @sidebar-entry-end */
     const kind = 'vibe-reader'
     const tabId = 'dsh-vibe-reader/reader'
     const MAIN_ID = 'dsh-vibe-reader'
@@ -187,15 +214,38 @@ window.__ModuleLoader__.load({
     function createTracker(source, clock = Date.now) {
       const listeners = new Set()
       let value = new Map()
+      let current = source ?? null
+      let started = false
+      let unsubscribe = null
+      function detach() {
+        if (unsubscribe) {
+          unsubscribe()
+          unsubscribe = null
+        }
+      }
       function update() {
-        value = track(value, source.getSnapshot(), clock())
+        if (!current) return
+        value = track(value, current.getSnapshot(), clock())
         for (const listener of listeners) listener()
+      }
+      function attach() {
+        detach()
+        if (!started || !current) return
+        update()
+        unsubscribe = current.subscribe(update)
       }
       return {
         start() {
-          if (!source) return () => {}
-          update()
-          return source.subscribe(update)
+          started = true
+          attach()
+          return () => {
+            started = false
+            detach()
+          }
+        },
+        setSource(next) {
+          current = next ?? null
+          attach()
         },
         getSnapshot: () => value,
         subscribe(listener) {
@@ -816,8 +866,6 @@ window.__ModuleLoader__.load({
 .vr-main-title{font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;font-size:calc(16px*var(--vr-scale,1));font-weight:600;letter-spacing:.25em;margin-right:8px}
 `
 
-    // Left-sidebar entry: shared/sidebar.css (synced by scripts/sync-sidebar-style.mjs; edit there, not here).
-    const SIDEBAR_CSS = /* @sidebar-style */ ":root{--dshx-label-inset: 10px;--dshx-row-inset: 12px;--dshx-footer-inset: 2px;--dshx-icon-box: 18px;--dshx-icon-gap: 10px;--dshx-row-height: 38px;--dshx-rail-size: 36px}[data-slot=\"sidebar.footer.action\"]:has(> .dshx-entry),[data-slot=\"sidebar.footer.action\"]:has(> [data-slot-item] > .dshx-entry){display: flex !important;flex-direction: column;align-items: stretch;gap: 3px;width: 100%;min-width: 0}.dshx-entry{box-sizing: border-box;display: flex;align-items: center;gap: var(--dshx-icon-gap);width: 100%;min-width: 0;min-height: var(--dshx-row-height);margin: 0;padding: 0 calc(var(--dshx-row-inset) - var(--dshx-footer-inset));border: 0;border-radius: var(--dsw-radius-lg, 16px);background: transparent;color: var(--ink-2, var(--dsw-alias-label-secondary));font: inherit;font-size: var(--fs-strong, 14px);font-weight: 500;line-height: 22px;text-align: left;cursor: pointer;transition: background-color .14s ease, color .14s ease}.dshx-entry:hover{background: var(--hover, var(--dsw-alias-interactive-bg-hover));color: var(--ink, var(--dsw-alias-label-primary))}.dshx-entry:active{transform: translateY(1px)}.dshx-entry:focus-visible{outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));outline-offset: -2px}.dshx-entry[aria-current=\"page\"]{background: var(--accent-tint, var(--dsw-alias-interactive-bg-hover));color: var(--primary, var(--dsw-alias-state-business-primary, currentColor))}.dshx-entry-icon{display: inline-flex;flex: none;align-items: center;justify-content: center;width: var(--dshx-icon-box);height: var(--dshx-icon-box)}.dshx-entry-icon svg{width: 16px;height: 16px}.dshx-entry-label{min-width: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap}.dshx-entry.dshx-rail{width: var(--dshx-rail-size);height: var(--dshx-rail-size);min-height: var(--dshx-rail-size);padding: 0;justify-content: center;align-self: center}" /* @sidebar-style-end */
 
     function durationText(ms) {
       const seconds = Math.max(0, Math.round(ms / 1000))
@@ -1382,15 +1430,37 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /**
+     * DSH 0.3 publishes the on-screen Session through the rightbar's mounted
+     * snapshot. Keep that optional access in one place; a host without it
+     * simply skips carry-over instead of breaking the reader.
+     */
+    function mountedSessionOf(ctx) {
+      const mounted = ctx.sidebarRight?.mounted
+      return mounted && typeof mounted.getSnapshot === 'function' && typeof mounted.subscribe === 'function'
+        ? mounted
+        : null
+    }
+
     function apply(ctx) {
       const app = createAppStore()
       const tracker = createTracker(sessionStatusOf(ctx))
       ctx.effect(() => tracker.start(), 'vibe-reader: session status')
+      ctx.effect(() => {
+        if (typeof ctx.inject !== 'function') return undefined
+        return ctx.inject(['uiSession.sessionStatus'], (scope) => {
+          const status = scope.get?.('uiSession.sessionStatus')
+          if (!status) return undefined
+          tracker.setSource(status)
+          return () => tracker.setSource(null)
+        })
+      }, 'vibe-reader: session status service')
       const listStore = ctx.sessions?.list ?? { getSnapshot: () => undefined, subscribe: () => () => {} }
       const boardFeed = createBoardFeed()
 
       // sessionId -> true while visible there, or the time it was hidden (grace for hosts that unmount first).
       const visibleIn = new Map()
+      const mounted = mountedSessionOf(ctx)
       function wasVisible(sessionId) {
         const value = visibleIn.get(sessionId)
         return value === true || (typeof value === 'number' && Date.now() - value < HIDDEN_GRACE_MS)
@@ -1399,13 +1469,13 @@ window.__ModuleLoader__.load({
         try {
           ctx.sidebarRight.openTab(kind)
         } catch (error) {
-          if (attempt === 0) requestAnimationFrame(() => { if (ctx.sidebarRight.mounted.getSnapshot() === sessionId) openIn(sessionId, 1) })
+          if (attempt === 0) requestAnimationFrame(() => { if (mounted?.getSnapshot() === sessionId) openIn(sessionId, 1) })
           else console.warn('[vibe-reader] carry-over failed', error)
         }
       }
-      if (ctx.sidebarRight?.mounted) {
+      if (mounted) {
         const startFollow = createFollower({
-          mounted: ctx.sidebarRight.mounted,
+          mounted,
           isVisible: wasVisible,
           enabled: () => app.getSnapshot().state?.settings?.followSessions !== false,
           open: openIn,
@@ -1435,10 +1505,6 @@ window.__ModuleLoader__.load({
 
       function openBoard() {
         try { ctx.layout.selectPanel(BOARD.panel) } catch (error) { console.warn('[vibe-reader] open 会话看板 failed', error) }
-      }
-
-      function openMain() {
-        try { ctx.layout.selectPanel(MAIN_ID) } catch (error) { console.warn('[vibe-reader] open main panel failed', error) }
       }
 
       /** Right sidebar tab: one per session, visible while it is the shown tab. */
@@ -1578,34 +1644,18 @@ window.__ModuleLoader__.load({
 
       function HeaderButton() {
         const label = NAME + '：读一则古诗文'
-        if (primitives?.Button) {
-          return h(primitives.Button, { size: 'sm', 'aria-label': label, title: label, onClick: toggleReader }, h(BookIcon))
-        }
-        return h('button', { type: 'button', className: 'vr-head-btn', 'aria-label': label, title: label, onClick: toggleReader }, h('style', null, styles), h(BookIcon))
-      }
-
-      /** Left sidebar footer entry, next to 会话看板 / 任务看板: opens 闲庭信步 in the main area, highlighted while open. */
-      function SidebarEntry(props) {
-        const wide = props.wide === true
-        const active = typeof props.usePanelInfo === 'function' ? props.usePanelInfo((info) => info?.activePanelId === MAIN_ID) : false
-        return h('button', { type: 'button', className: wide ? 'dshx-entry' : 'dshx-entry dshx-rail', title: wide ? undefined : NAME, 'aria-label': '打开' + NAME, 'aria-current': active ? 'page' : undefined, onClick: openMain },
-          h('span', { className: 'dshx-entry-icon' }, h(BookIcon, { size: 16 })), wide ? h('span', { className: 'dshx-entry-label' }, NAME) : null)
+        return h('button', { type: 'button', className: 'vr-head-btn', 'aria-label': label, title: label, onClick: toggleReader }, h(BookIcon))
       }
 
       ctx.effect(() => {
         if (typeof document === 'undefined') return () => {}
         const style = document.createElement('style')
-        style.dataset.dshxSidebar = 'dsh-vibe-reader'
-        style.textContent = SIDEBAR_CSS
+        style.dataset.plugin = 'dsh-vibe-reader/header'
+        style.textContent = '.vr-head-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer}.vr-head-btn:hover{background:color-mix(in srgb,currentColor 8%,transparent)}'
         document.head.appendChild(style)
         return () => style.remove()
-      }, 'vibe-reader: sidebar entry style')
-      ctx.effect(() => ctx.slots.inject('main', () =>
-        ctx.slots.register({ name: 'main', key: MAIN_ID, id: MAIN_ID, label: NAME }, MainPane)
-      ), 'vibe-reader: main panel')
-      ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () =>
-        ctx.slots.register({ name: 'sidebar.footer.action', id: 'vibe-reader', order: 40, label: NAME }, SidebarEntry)
-      ), 'vibe-reader: sidebar entry')
+      }, 'vibe-reader: header button style')
+      dshRegisterMainPanel(ctx, { id: MAIN_ID, order: 50, label: NAME, Icon: BookIcon, Panel: MainPane })
 
       ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () =>
         ctx.slots.register({ name: 'conversation.session.header.utilities', id: 'vibe-reader' }, HeaderButton)

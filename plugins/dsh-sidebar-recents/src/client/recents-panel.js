@@ -87,36 +87,66 @@ function sessionStatusStoreOf(ctx) {
  * visible content portals into the `.dsr-lower` sibling created immediately
  * below the native workspace browser.
  */
-export function RecentsPanel({ wide, ctx, chrome, workspacePins, usePanelInfo }) {
+export function RecentsPanel({ wide, ctx, chrome, workspacePins, usePanelInfo, useSessionStatus }) {
   if (wide === false) return null;
   const sessions = ctx.get('sessions');
   const workspaces = ctx.get('workspaces');
   if (sessions?.list === undefined || workspaces?.list === undefined) return null;
+  const base = {
+    ctx,
+    chrome,
+    workspacePins,
+    sessionStore: sessions.list,
+    workspaceStore: workspaces.list,
+  };
+  if (typeof useSessionStatus === 'function') {
+    return (
+      <RecentsPanelWithStatus
+        {...base}
+        usePanelInfo={usePanelInfo}
+        useSessionStatus={useSessionStatus}
+      />
+    );
+  }
+  const statusStore = sessionStatusStoreOf(ctx);
   if (typeof usePanelInfo === 'function') {
     return (
       <RecentsPanelWithPanelInfo
-        ctx={ctx}
-        chrome={chrome}
-        workspacePins={workspacePins}
+        {...base}
         usePanelInfo={usePanelInfo}
-        sessionStore={sessions.list}
-        workspaceStore={workspaces.list}
+        statusStore={statusStore}
       />
     );
   }
   return (
     <RecentsPanelConnected
-      ctx={ctx}
-      chrome={chrome}
-      workspacePins={workspacePins}
+      {...base}
       panelActive={false}
-      sessionStore={sessions.list}
-      workspaceStore={workspaces.list}
+      statusStore={statusStore}
     />
   );
 }
 
-function RecentsPanelWithPanelInfo({ ctx, chrome, workspacePins, usePanelInfo, sessionStore, workspaceStore }) {
+/** DSH 0.3 supplies the reactive session-status hook as a slot standard prop. */
+function RecentsPanelWithStatus({ ctx, chrome, workspacePins, usePanelInfo, useSessionStatus, sessionStore, workspaceStore }) {
+  const panelActive = typeof usePanelInfo === 'function'
+    ? usePanelInfo((info) => info?.activePanelId !== null)
+    : false;
+  const statusSnapshot = useSessionStatus((snapshot) => snapshot);
+  return (
+    <RecentsPanelConnected
+      ctx={ctx}
+      chrome={chrome}
+      workspacePins={workspacePins}
+      panelActive={panelActive === true}
+      sessionStore={sessionStore}
+      workspaceStore={workspaceStore}
+      statusSnapshot={statusSnapshot}
+    />
+  );
+}
+
+function RecentsPanelWithPanelInfo({ ctx, chrome, workspacePins, usePanelInfo, sessionStore, workspaceStore, statusStore }) {
   const panelActive = usePanelInfo((info) => info?.activePanelId !== null);
   return (
     <RecentsPanelConnected
@@ -126,6 +156,7 @@ function RecentsPanelWithPanelInfo({ ctx, chrome, workspacePins, usePanelInfo, s
       panelActive={panelActive === true}
       sessionStore={sessionStore}
       workspaceStore={workspaceStore}
+      statusStore={statusStore}
     />
   );
 }
@@ -137,11 +168,13 @@ function RecentsPanelConnected({
   panelActive,
   sessionStore,
   workspaceStore,
+  statusStore,
+  statusSnapshot,
 }) {
   const sessionsSnapshot = useStoreSnapshot(sessionStore, getEmptySessions);
   const workspacesSnapshot = useStoreSnapshot(workspaceStore, getEmptyWorkspaces);
-  const statusStore = sessionStatusStoreOf(ctx);
-  const statusSnapshot = useStoreSnapshot(statusStore, getEmptyStatus);
+  const legacyStatusSnapshot = useStoreSnapshot(statusStore, getEmptyStatus);
+  const effectiveStatus = statusSnapshot ?? legacyStatusSnapshot;
   const pinSnapshot = useStoreSnapshot(workspacePins, getEmptyPins);
   const pinnedWorkspaces = useMemo(() => new Set(pinSnapshot.ids), [pinSnapshot]);
   const chromeState = useChromeSnapshot(chrome);
@@ -167,8 +200,8 @@ function RecentsPanelConnected({
     [sessionsSnapshot, workspacesSnapshot, panelActive],
   );
   const sessionActivity = useMemo(
-    () => buildSessionActivity(sessionsSnapshot, statusSnapshot, workspacesSnapshot.archivedSessionIds),
-    [sessionsSnapshot, statusSnapshot, workspacesSnapshot.archivedSessionIds],
+    () => buildSessionActivity(sessionsSnapshot, effectiveStatus, workspacesSnapshot.archivedSessionIds),
+    [sessionsSnapshot, effectiveStatus, workspacesSnapshot.archivedSessionIds],
   );
   const workspaceActivityIndex = useMemo(
     () => buildWorkspaceActivityIndex(workspacesSnapshot),

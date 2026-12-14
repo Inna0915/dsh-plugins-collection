@@ -1,5 +1,6 @@
 /*
- * 左栏共用样式：唯一来源。规则说明见 docs/sidebar-style.md。
+ * 左栏页脚 / 几何共用样式：唯一来源。主面板入口改用原生 sidebar.panellist。
+ * 规则说明见 docs/sidebar-style.md。
  * 只改这个文件，然后运行 node scripts/sync-sidebar-style.mjs，把它写进各插件源码里的
  * 标记处；node scripts/sync-sidebar-style.mjs --check 检查各插件是否已同步。
  *

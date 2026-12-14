@@ -62,7 +62,6 @@ runEsbuild(binary, [
   '--external:react',
   '--external:react-dom',
   '--external:react/jsx-runtime',
-  '--external:@deepseek-ai/dsh-client-ui-primitives',
   '--external:@deepseek-ai/dsh-client-store',
   '--loader:.js=jsx',
   '--legal-comments=none',

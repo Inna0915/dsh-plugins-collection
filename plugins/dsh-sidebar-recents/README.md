@@ -1,6 +1,8 @@
 # DSH 最近会话与工作区折叠
 
-版本 0.1.11；兼容 DeepSeek Harness Desktop `>=0.2.1-rc.3`（已实测至 0.2.2-rc.5）。
+版本 0.1.12；兼容 DeepSeek Harness Desktop `>=0.2.1-rc.3`（0.3.0-rc.2 已实测）。
+
+0.1.12 移除对 `@deepseek-ai/dsh-client-ui-primitives` 的直接依赖，状态点改为本地轻量实现；会话状态优先读 0.3 提供的 `useSessionStatus` 标准 prop，并保留旧服务回退；工作区 chrome 优先使用 `data-sidebar-workspace-header`、`data-sidebar-list-area` 等稳定属性，兼容有/无 `[data-slot-item]` 包装的根节点；补相关回归测试。
 
 0.1.11 新增可卸载的 `workspace.picker.directoryFlow` 按需兼容垫片：当第三方工作区替代插件（如 `@iroha1145/dsh-modern-ui <= 0.1.22`）未声明 0.2.2-rc.3+ 新增的该槽位时自动补齐，解除官方目录选择器阻塞、恢复侧边栏与新建页的「添加工作区」入口；若官方 `ui-workspace` 或后续新版第三方插件已声明，则自动保持静默零冲突。0.1.10 放宽 `engines.dsh` 为 `>=0.2.1-rc.3`；验证范围见仓库 `docs/compatibility-2026-11-19.md`。
 

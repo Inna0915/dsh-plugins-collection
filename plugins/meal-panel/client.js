@@ -6,6 +6,36 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React
 
+    // Sidebar registration helpers: shared/sidebar-entry.js (synced by scripts/sync-sidebar-entry.mjs; edit there, not here).
+    /* @sidebar-entry */
+/**
+ * Register a global main panel and its native sidebar nav row.
+ * DSH 0.3's `sidebar.panellist` owns the row (icon, label, active state and
+ * click), so plugins only provide the icon component and the panel body.
+ */
+function dshRegisterMainPanel(ctx, { id, order, label, Icon, Panel }) {
+  ctx.slots.inject('main', () =>
+    ctx.slots.register({ name: 'main', key: id, id, label }, Panel),
+  );
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register(
+      { name: 'sidebar.panellist', id, order, label },
+      Icon,
+    ),
+  );
+}
+
+/**
+ * Register a DSH 0.3 footer action (used by entries that are not built-in
+ * global panels, such as the meal summary and the recents section).
+ */
+function dshRegisterFooterAction(ctx, { id, order, label }, Component) {
+  const options = { name: 'sidebar.footer.action', id, order };
+  if (label !== undefined) options.label = label;
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register(options, Component));
+}
+/* @sidebar-entry-end */
+
     const API = '/meal/api'
     const OPEN_SITE_PATH = '/user/calendar'
     const STORE_KEY = 'meal.panel.expanded'
@@ -319,6 +349,27 @@ window.__ModuleLoader__.load({
       }
     }
 
+    const POPOVER_MIN_WIDTH = 600
+    const POPOVER_MAX_WIDTH = 680
+    const POPOVER_GUTTER = 8
+
+    /**
+     * Frame the quick panel above the footer bar. Keep the bar as a width floor
+     * (never narrower than it is now), widen it to a readable column, and clamp
+     * it to the viewport so narrow windows never clip the panel.
+     */
+    function popoverFrameFor(rect, viewport) {
+      const available = Math.max(0, viewport.width - POPOVER_GUTTER * 2)
+      const width = Math.max(0, Math.min(POPOVER_MAX_WIDTH, Math.max(rect.width, POPOVER_MIN_WIDTH), available))
+      const maxLeft = Math.max(POPOVER_GUTTER, viewport.width - width - POPOVER_GUTTER)
+      return {
+        left: Math.min(Math.max(POPOVER_GUTTER, rect.left), maxLeft),
+        width,
+        bottom: Math.max(0, viewport.height - rect.top + POPOVER_GUTTER),
+        maxHeight: Math.max(0, rect.top - POPOVER_GUTTER),
+      }
+    }
+
     /* ---------------------------------------------------------------- */
     /* styles                                                            */
     /* ---------------------------------------------------------------- */
@@ -340,66 +391,66 @@ window.__ModuleLoader__.load({
 .mb-chip.is-ordered{font-weight:700}
 .mb-reminder{flex:none;display:inline-flex;align-items:center;gap:4px;margin-left:9px;padding:2px 6px;border-radius:999px;background:rgba(220,76,54,.12);color:var(--dsw-alias-state-error-primary,#b72d27);font-size:10px;font-weight:600;line-height:1.4;white-space:nowrap}
 .mb-reminder::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
-.mb-card .mb-reminder{margin:5px 0 0}
-.mb-card{margin-bottom:8px;padding:6px 7px 7px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-layer-1)}
-.mb-popover{position:fixed;z-index:1000;overflow-y:auto;overscroll-behavior:contain;margin:0;box-sizing:border-box;font-family:var(--dsw-font-family);font-size:12px;line-height:1.35;color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-shadow-lv3,0 8px 24px rgba(0,0,0,.16))}
+.mb-card .mb-reminder{margin:8px 0 0;font-size:11.5px;padding:3px 8px;gap:5px}
+.mb-card{margin-bottom:10px;padding:14px 16px 16px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-layer-1)}
+.mb-popover{position:fixed;z-index:1000;overflow-y:auto;overscroll-behavior:contain;margin:0;box-sizing:border-box;font-family:var(--dsw-font-family);font-size:14px;line-height:1.45;color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-shadow-lv3,0 16px 48px rgba(0,0,0,.18));min-width:min(600px,calc(100vw - 16px));max-width:calc(100vw - 16px)}
 .mb-popover *{box-sizing:border-box}
-.mb-head{display:flex;align-items:center;gap:3px;min-width:0;overflow:hidden}
-.mb-title{flex:none;font-size:12px;font-weight:600;letter-spacing:.02em}
-.mb-date{flex:0 1 auto;min-width:0;font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb-head{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden}
+.mb-title{flex:none;font-size:15px;font-weight:600;letter-spacing:.02em}
+.mb-date{flex:0 1 auto;min-width:0;font-size:12.5px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mb-spacer{flex:1 1 0%;min-width:0}
-.mb-icon{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;padding:0;border:none;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;flex:none}
+.mb-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;flex:none}
 .mb-icon:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .mb-icon:disabled{opacity:.5;cursor:default}
-.mb-icon svg{display:block}
-.mb-presence{display:inline-flex;align-items:center;gap:3px;height:19px;padding:0 4px;border:none;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font-family:inherit;font-size:10px;cursor:pointer;flex:0 1 auto;min-width:0;max-width:62px}
+.mb-icon svg{display:block;width:16px;height:16px}
+.mb-presence{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);font-family:inherit;font-size:12.5px;cursor:pointer;flex:0 1 auto;min-width:0;max-width:112px}
 .mb-presence:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .mb-presence:disabled{opacity:.55;cursor:default}
-.mb-dot{width:5px;height:5px;border-radius:50%;flex:none;background:var(--dsw-alias-state-idle-primary)}
+.mb-dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--dsw-alias-state-idle-primary)}
 .mb-dot.is-in{background:var(--dsw-alias-state-success-primary)}
 .mb-dot.is-out{background:var(--dsw-alias-state-warn-primary)}
 .mb-presence-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mb-rows{margin-top:6px;display:flex;flex-direction:column;gap:4px}
-.mb-row{display:flex;align-items:center;gap:4px;height:23px;min-width:0}
+.mb-rows{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.mb-row{display:flex;align-items:center;gap:8px;height:34px;min-width:0}
 .mb-row.is-idle{opacity:.72}
-.mb-row-name{flex:none;width:24px;font-size:11px;color:var(--dsw-alias-label-secondary)}
-.mb-row-state{flex:1;min-width:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb-row-name{flex:none;width:32px;font-size:13px;color:var(--dsw-alias-label-secondary)}
+.mb-row-state{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mb-row-state.is-ordered{color:var(--dsw-alias-state-success-primary)}
 .mb-row-state.is-unselected{color:var(--dsw-alias-state-warn-primary)}
 .mb-row-state.is-declined{color:var(--dsw-alias-label-tertiary)}
 .mb-lock{display:inline-flex;align-items:center;color:var(--dsw-alias-label-tertiary);flex:none;margin-right:2px}
-.mb-seg{display:flex;gap:3px;flex:none}
-.mb-mini{width:34px;height:19px;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font-family:inherit;font-size:10px;cursor:pointer}
+.mb-seg{display:flex;gap:6px;flex:none}
+.mb-mini{width:48px;height:28px;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font-family:inherit;font-size:12px;cursor:pointer}
 .mb-mini:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .mb-mini.is-on.is-order{background:var(--dsw-alias-brand-primary);border-color:transparent;color:var(--dsw-alias-label-primary-inverted);font-weight:600}
 .mb-mini.is-on.is-decline{background:var(--dsw-alias-bg-layer-3);border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);font-weight:600}
 .mb-mini:disabled{opacity:.5;cursor:default}
-.mb-hint{margin-top:4px;font-size:9.5px;color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb-hint{margin-top:8px;font-size:12px;line-height:1.45;color:var(--dsw-alias-label-tertiary);white-space:normal;overflow:visible;text-overflow:clip}
 .mb-hint.is-warn{color:var(--dsw-alias-state-warn-primary)}
-.mb-days{display:flex;gap:3px;margin-top:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
+.mb-days{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
 .mb-days::-webkit-scrollbar{display:none}
-.mb-day{flex:none;width:31px;padding:2px 0 3px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font-family:inherit;font-size:9px;line-height:1.2;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px}
+.mb-day{flex:1 1 0;width:auto;min-width:46px;padding:6px 0 7px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary);font-family:inherit;font-size:11px;line-height:1.2;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
 .mb-day:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .mb-day.is-on{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
-.mb-day-num{font-size:10px;font-weight:600;color:inherit}
-.mb-day-dots{display:flex;gap:2px}
-.mb-day-dot{width:3px;height:3px;border-radius:50%;background:var(--dsw-alias-border-l2)}
+.mb-day-num{font-size:14px;font-weight:600;color:inherit}
+.mb-day-dots{display:flex;gap:3px}
+.mb-day-dot{width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-border-l2)}
 .mb-day-dot.is-ordered{background:var(--dsw-alias-state-success-primary)}
 .mb-day-dot.is-unselected{background:var(--dsw-alias-state-warn-primary)}
 .mb-day-dot.is-declined{background:var(--dsw-alias-label-tertiary)}
-.mb-toast{margin-top:4px;font-size:10px;line-height:1.35}
+.mb-toast{margin-top:8px;font-size:12px;line-height:1.4}
 .mb-toast.is-ok{color:var(--dsw-alias-state-success-primary)}
 .mb-toast.is-err{color:var(--dsw-alias-state-error-primary)}
-.mb-confirm{margin-top:5px;padding:5px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-2);font-size:9.5px;color:var(--dsw-alias-label-secondary);line-height:1.4}
-.mb-actions{display:flex;gap:4px;margin-top:5px}
-.mb-btn{flex:1;height:21px;padding:0 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:5px;background:transparent;color:var(--dsw-alias-label-primary);font-family:inherit;font-size:10.5px;cursor:pointer}
+.mb-confirm{margin-top:8px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-layer-2);font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.5}
+.mb-actions{display:flex;gap:8px;margin-top:8px}
+.mb-btn{flex:1;height:32px;padding:0 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font-family:inherit;font-size:13px;cursor:pointer}
 .mb-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .mb-btn.is-primary{background:var(--dsw-alias-brand-primary);border-color:transparent;color:var(--dsw-alias-label-primary-inverted);font-weight:600}
 .mb-btn:disabled{opacity:.55;cursor:default}
-.mb-input{width:100%;box-sizing:border-box;height:24px;margin-top:5px;padding:0 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:5px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit;font-size:11px}
+.mb-input{width:100%;box-sizing:border-box;height:34px;margin-top:8px;padding:0 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:inherit;font-size:13px}
 .mb-input:focus{outline:none;border-color:var(--dsw-alias-brand-primary)}
-.mb-error{margin-top:4px;font-size:10px;color:var(--dsw-alias-state-error-primary);line-height:1.4}
-.mb-skeleton{height:30px;border-radius:7px;background:var(--dsw-alias-bg-layer-2)}
+.mb-error{margin-top:8px;font-size:12px;color:var(--dsw-alias-state-error-primary);line-height:1.45}
+.mb-skeleton{height:40px;border-radius:10px}
 `
 
     /* ---------------------------------------------------------------- */
@@ -414,11 +465,11 @@ window.__ModuleLoader__.load({
 // Insert inside the client factory; render h(BatchPanel, {panel, onBusy, onRefresh})
 // and include BATCH_CSS with the existing client style. No standalone module exports.
 const BATCH_CSS = `
-.mb-batch{margin-top:7px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l1);font-size:10.5px;color:var(--dsw-alias-label-primary)}
-.mb-batch button,.mb-batch input{font:inherit}.mb-batch button{cursor:pointer;color:inherit;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);border-radius:5px;padding:3px 5px}.mb-batch button:disabled{opacity:.5;cursor:default}
-.mb-batch-toggle{width:100%;text-align:left;font-weight:600}.mb-batch-fields{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:5px 0}.mb-batch-fields label{min-width:0;color:var(--dsw-alias-label-secondary)}.mb-batch-fields input{display:block;width:100%;min-width:0;box-sizing:border-box;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);border-radius:5px;padding:3px}
-.mb-batch-shortcuts,.mb-batch-actions,.mb-batch-meals{display:flex;gap:4px;flex-wrap:wrap;margin:5px 0}.mb-batch-meals label,.mb-batch-option{display:flex;align-items:center;gap:3px}.mb-batch-option{align-items:flex-start}.mb-batch-status{margin:5px 0;overflow-wrap:anywhere;color:var(--dsw-alias-label-secondary)}.mb-batch-error{color:var(--dsw-alias-state-error-primary)}
-.mb-batch-list{max-height:190px;overflow:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:5px}.mb-batch-row{display:grid;grid-template-columns:auto 1fr;gap:4px;padding:4px;border-bottom:1px solid var(--dsw-alias-border-l1);overflow-wrap:anywhere}.mb-batch-row:last-child{border-bottom:0}.mb-batch-row input{align-self:start}.mb-batch-row small{display:block;color:var(--dsw-alias-label-secondary)}.mb-batch-source{font-size:9px;color:var(--dsw-alias-label-tertiary);margin-top:5px}
+.mb-batch{margin-top:10px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l1);font-size:12.5px;color:var(--dsw-alias-label-primary)}
+.mb-batch button,.mb-batch input{font:inherit}.mb-batch button{cursor:pointer;color:inherit;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);border-radius:7px;padding:6px 9px}.mb-batch button:disabled{opacity:.5;cursor:default}
+.mb-batch-toggle{width:100%;text-align:left;font-weight:600}.mb-batch-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.mb-batch-fields label{min-width:0;color:var(--dsw-alias-label-secondary)}.mb-batch-fields input{display:block;width:100%;min-width:0;box-sizing:border-box;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);border-radius:7px;padding:5px 6px}
+.mb-batch-shortcuts,.mb-batch-actions,.mb-batch-meals{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.mb-batch-meals label,.mb-batch-option{display:flex;align-items:center;gap:3px}.mb-batch-option{align-items:flex-start}.mb-batch-status{margin:8px 0;overflow-wrap:anywhere;color:var(--dsw-alias-label-secondary)}.mb-batch-error{color:var(--dsw-alias-state-error-primary)}
+.mb-batch-list{max-height:240px;overflow:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:8px}.mb-batch-row{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:8px;border-bottom:1px solid var(--dsw-alias-border-l1);overflow-wrap:anywhere}.mb-batch-row:last-child{border-bottom:0}.mb-batch-row input{align-self:start}.mb-batch-row small{display:block;color:var(--dsw-alias-label-secondary)}.mb-batch-source{font-size:11px;color:var(--dsw-alias-label-tertiary);margin-top:8px}
 `
 
 const BATCH_CALENDARS = {
@@ -944,7 +995,7 @@ function BatchPanel({ panel, parentBusy, onBusy, onRefresh }) {
         const update = () => {
           const rect = barRef.current?.getBoundingClientRect()
           if (!rect) return
-          setPopoverBox({ left: rect.left, width: rect.width, bottom: Math.max(0, window.innerHeight - rect.top + 4), maxHeight: Math.max(0, rect.top - 8) })
+          setPopoverBox(popoverFrameFor(rect, { width: window.innerWidth, height: window.innerHeight }))
         }
         update()
         window.addEventListener('resize', update)
@@ -1066,7 +1117,7 @@ function BatchPanel({ panel, parentBusy, onBusy, onRefresh }) {
       return h('div', { className: 'mb-root' },
         h('style', null, CSS + BATCH_CSS),
         summaryBar,
-        popoverBox && document.body ? createPortal(h('div', { className: 'mb-card mb-popover', style: popoverBox },
+        popoverBox && document.body ? createPortal(h('div', { className: 'mb-card mb-popover', role: 'dialog', 'aria-label': t('title'), style: popoverBox },
           h('div', { className: 'mb-head' },
             h('span', { className: 'mb-title' }, t('title')),
             dateLabel ? h('span', { className: 'mb-date' }, dateLabel) : null,
@@ -1139,13 +1190,11 @@ function BatchPanel({ panel, parentBusy, onBusy, onRefresh }) {
       inject: ['slots'],
       apply(ctx) {
         const t = makeTranslate(ctx)
-
-        ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-          name: 'sidebar.footer.action',
-          id: 'meal-panel',
-          order: 50,
-          label: () => t('title'),
-        }, props => h(MealPanel, { ...props, t })))
+        dshRegisterFooterAction(
+          ctx,
+          { id: 'meal-panel', order: 50, label: () => t('title') },
+          props => h(MealPanel, { ...props, t }),
+        )
       },
     }
   },

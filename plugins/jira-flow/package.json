@@ -5,7 +5,8 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=20.19"
+    "node": ">=20.19",
+    "dsh": ">=0.3.0-rc.2"
   },
   "bin": {
     "jira-flow": "./dist/cli.js"
@@ -30,6 +31,7 @@
     "LICENSE"
   ],
   "dsh": {
+    "manifestVersion": 1,
     "bundle": {
       "patch": "./cordis.patch.yml"
     },

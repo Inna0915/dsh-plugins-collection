@@ -10,7 +10,7 @@ import { createRoot } from 'react-dom/client';
 // polling, user profile, or real session contents are involved.
 const bundle = buildSync({
   entryPoints: ['src/client/index.js'], bundle: true, write: false,
-  platform: 'node', format: 'cjs', external: ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives', '@deepseek-ai/dsh-client-store'],
+  platform: 'node', format: 'cjs', external: ['react', 'react-dom', '@deepseek-ai/dsh-client-store'],
   loader: { '.js': 'jsx' }, logLevel: 'silent',
 });
 const module = { exports: {} };
@@ -18,9 +18,6 @@ const persisted = new Map();
 const createdPinStores = [];
 const require = createRequire(import.meta.url);
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)((name) => {
-  if (name === '@deepseek-ai/dsh-client-ui-primitives') return {
-    StateDot: ({ state }) => React.createElement('span', { 'data-host-state': state }),
-  };
   if (name === '@deepseek-ai/dsh-client-store') return {
     createSnapshotStore(initial, options) {
       const key = options.persist.name;
@@ -91,6 +88,9 @@ test('real React portal: both section toggles, independent five-item pagers, upd
       { workspaceId: 'w6', path: 'C:/other', sessionIds: ['session-10'] },
     ], archivedSessionIds: [], pinnedSessionIds: [] });
     const statuses = store(new Map());
+    const subscribeStatus = (listener) => statuses.subscribe(listener);
+    const readStatus = () => statuses.getSnapshot();
+    const useSessionStatus = (pick) => pick(React.useSyncExternalStore(subscribeStatus, readStatus));
     const opened = [];
     let failPin = false;
     let component;
@@ -120,7 +120,7 @@ test('real React portal: both section toggles, independent five-item pagers, upd
     };
     module.exports.apply(ctx);
     root = createRoot(document.getElementById('react-root'));
-    await act(async () => root.render(React.createElement(component, { wide: true })));
+    await act(async () => root.render(React.createElement(component, { wide: true, useSessionStatus })));
     await flush();
     const recentRows = () => [...document.querySelectorAll('[data-dsr-session-id]')];
     const visibleGroups = () => document.querySelectorAll('[role="tree"] > .group:not([data-dsr-hidden])').length;
@@ -134,8 +134,8 @@ test('real React portal: both section toggles, independent five-item pagers, upd
     await act(async () => statuses.set(new Map([['session-11', { running: true }], ['session-10', { running: true }]])));
     await flush();
     assert.equal(recentRows()[0].getAttribute('data-dsr-session-id'), firstId, 'status changes do not reorder recents');
-    assert.ok(firstRow.querySelector('[data-host-state="ongoing"]'));
-    assert.ok(document.querySelector('[data-dsr-workspace-activity="w0"] [data-host-state="ongoing"]'), 'closed ancestor folder shows running activity from its unmounted child');
+    assert.ok(firstRow.querySelector('[data-state="ongoing"]'));
+    assert.ok(document.querySelector('[data-dsr-workspace-activity="w0"] [data-state="ongoing"]'), 'closed ancestor folder shows running activity from its unmounted child');
     assert.ok(document.querySelector('[data-dsr-workspace-activity="w6"]'), 'pagination does not lose activity on hidden folders');
     const ancestorHost = document.querySelector('[data-dsr-workspace-activity="w0"]');
     await act(async () => statuses.set(new Map([['session-11', { running: true, completionUnread: true }], ['session-10', { running: true }]])));
@@ -148,7 +148,7 @@ test('real React portal: both section toggles, independent five-item pagers, upd
     assert.ok(document.querySelector('[data-dsr-workspace-activity="w6"]'), 'another running folder is unaffected');
     await act(async () => statuses.set(new Map([['session-10', { running: true, pendingInteraction: { kind: 'approval' } }]])));
     await flush();
-    assert.ok(document.querySelector('[data-dsr-workspace-activity="w6"] [data-host-state="warning"]'), 'approval waits use the native waiting marker, not an endless spinner');
+    assert.ok(document.querySelector('[data-dsr-workspace-activity="w6"] [data-state="warning"]'), 'approval waits use the warning marker, not an endless spinner');
     await act(async () => statuses.set(new Map()));
     await flush();
     assert.equal(document.querySelector('.dsr-activity'), null);

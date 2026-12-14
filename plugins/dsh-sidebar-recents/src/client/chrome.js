@@ -305,7 +305,9 @@ export function createWorkspaceChrome(ctx) {
       ? nativeHost.firstElementChild
       : nativeHost;
     if (!(nativeRoot instanceof HTMLElement)) nativeRoot = null;
-    header = nativeRoot instanceof HTMLElement ? nativeRoot.firstElementChild : null;
+    header = nativeRoot instanceof HTMLElement
+      ? nativeRoot.querySelector('[data-sidebar-workspace-header]') ?? nativeRoot.firstElementChild
+      : null;
     if (!(header instanceof HTMLElement)) header = null;
     // The wide header owns the search field; the rail composition has no such
     // header, so the seam is inert there.
@@ -355,7 +357,7 @@ export function createWorkspaceChrome(ctx) {
     if (slot?.parentElement && nativeRoot instanceof HTMLElement) {
       elements.set(slot.parentElement, 'data-dsr-region');
       elements.set(nativeRoot, 'data-dsr-workspace-root');
-      const body = Array.from(nativeRoot.children).find(
+      const body = nativeRoot.querySelector('[data-sidebar-list-area]') ?? Array.from(nativeRoot.children).find(
         (child) => child !== header && (tree ? child.contains(tree) : child === header?.nextElementSibling),
       );
       if (body) elements.set(body, 'data-dsr-workspace-body');
@@ -415,7 +417,8 @@ export function createWorkspaceChrome(ctx) {
   // Keep React's native label node and its search transition intact. Only add
   // reversible button semantics; the chevron is CSS, not a React child mutation.
   function ensureSectionToggle() {
-    const label = Array.from(header?.children ?? []).find((child) => child.tagName === 'SPAN');
+    const label = header?.querySelector('[class*="_sectionLabel"]')
+      ?? Array.from(header?.children ?? []).find((child) => child.tagName === 'SPAN');
     if (label !== sectionLabel) {
       removeSectionToggle();
       if (!label) return;
@@ -475,9 +478,10 @@ export function createWorkspaceChrome(ctx) {
     button.innerHTML = COLLAPSE_SVG;
     button.addEventListener('click', onCollapseAllClick);
 
-    const searchSlot = Array.from(header.children).find(
-      (child) => child instanceof HTMLElement && child.tagName === 'DIV',
-    );
+    const searchSlot = header.querySelector('[class*="_searchSlot"]')
+      ?? Array.from(header.children).find(
+        (child) => child instanceof HTMLElement && child.tagName === 'DIV',
+      );
     if (searchSlot !== undefined) header.insertBefore(button, searchSlot);
     else header.append(button);
     headerButton = button;

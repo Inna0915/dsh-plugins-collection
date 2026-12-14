@@ -24,7 +24,7 @@ for (const directory of fs.readdirSync(path.join(root, 'plugins'))) {
   for (const file of [entry, client, patch]) assert.ok(fs.existsSync(path.join(packageRoot, file)), `${manifest.name}: missing ${file}`);
   rows.push({ name: manifest.name, version: manifest.version, compatible: issue === undefined, requirements: issue?.requirements });
   if (issue) process.exitCode = 1;
-  if (['dsh-project-package', 'dsh-sidebar-recents'].includes(manifest.name)) {
+  if (manifest.name === 'dsh-sidebar-recents') {
     // Guard the actual rc.5 upgrade failure under old exact-pin declarations.
     const old = { ...manifest, engines: { ...manifest.engines, dsh: '0.2.1-rc.3 || 0.2.1-rc.5 || 0.2.2-rc.1 || 0.2.2-rc.3' } };
     assert.ok(evaluatePluginCompatibility(old, {}, '0.2.2-rc.5'));
@@ -36,6 +36,25 @@ for (const directory of fs.readdirSync(path.join(root, 'plugins'))) {
       assert.ok(evaluatePluginCompatibility(manifest, {}, version), `${manifest.name}: below-floor ${version} admitted`);
     }
   }
+  const panellistPlugins = {
+    'dsh-project-package': 'dsh-project-package',
+    'codex-monitor': 'codex-monitor',
+    'dsh-jira-flow': 'jira-flow',
+    'dsh-vibe-reader': 'dsh-vibe-reader',
+    '@local/dsh-meal-panel': 'meal-panel',
+  };
+  if (Object.hasOwn(panellistPlugins, manifest.name)) {
+    // These manifests moved their main entries to the 0.3 panellist API (or
+    // were validated only against 0.3): an old host must be rejected instead
+    // of silently loading with a missing entry.
+    assert.equal(manifest.engines?.dsh, '>=0.3.0-rc.2', `${panellistPlugins[manifest.name]}: unexpected dsh range`);
+    for (const version of ['0.2.2-rc.5', '0.2.2', '0.2.3-rc.1', '0.3.0-rc.1']) {
+      assert.ok(evaluatePluginCompatibility(manifest, {}, version), `${manifest.name}: ${version} should be rejected`);
+    }
+    for (const version of ['0.3.0-rc.2', '0.3.0', '1.0.0']) {
+      assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined, `${manifest.name}: ${version} rejected`);
+    }
+  }
 }
 
 // Contract tripwires complement, rather than replace, UI and behavior tests.
@@ -44,7 +63,7 @@ for (const directory of fs.readdirSync(path.join(root, 'plugins'))) {
 const normalize = (text) => text.replace(/\s+/g, '').replace(/[`']/g, '"');
 const readContractSource = (name, file) => normalize(fs.readFileSync(path.join(appRoot, 'node_modules/@deepseek-ai', name, 'lib', file), 'utf8'));
 const contracts = {
-  'dsh-client-ui-sidebar': ['"sidebar.footer.action"', '"sidebar.workspaces"', '{ wide }'],
+  'dsh-client-ui-sidebar': ['"sidebar.footer.action"', '"sidebar.panellist"', '"sidebar.workspaces"', '{ wide }'],
   'dsh-client-ui-layout': ['selectPanel(panelId)', 'hasMainPanel(panelId)'],
   'dsh-client-ui-workspace': ['openSession(target)', 'pinSession(sessionId)', 'unpinSession(sessionId)', 'setGroupExpanded:', '"data-row-key": `workspace:${group.key}`', 'role: "tree"', 'HoverCard', 'createSnapshotStore'],
   'dsh-client-ui-session': ['current: this.current', 'getSnapshot:'],

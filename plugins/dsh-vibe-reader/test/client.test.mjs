@@ -185,6 +185,27 @@ test('boardView and follower behave as verified in the spike', () => {
   stop()
 })
 
+test('createTracker binds a sessionStatus service that becomes available after apply', () => {
+  const statuses = new Map()
+  const listeners = new Set()
+  const store = {
+    getSnapshot: () => statuses,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  }
+  const tracker = t.createTracker(null)
+  const stop = tracker.start()
+  assert.equal(tracker.getSnapshot().size, 0)
+  tracker.setSource(store)
+  statuses.set('late', { running: true })
+  for (const listener of listeners) listener()
+  assert.equal(tracker.getSnapshot().get('late').running, true)
+  stop()
+  tracker.setSource(null)
+})
+
 test('apply: registers the tab, needs the verified services, survives a missing sessionStatus', () => {
   assert.deepEqual(Array.from(plugin.inject).sort(), ['layout', 'sessions', 'sidebarRight', 'sidebarRightTabs', 'slots', 'uiSession', 'uiWorkspace'])
   let tab
@@ -544,9 +565,8 @@ test('AgentPanel: logo from the 会话看板 module, task title and running time
   assert.match(text(expand({ type: AgentPanel, props: { view: withReact.__test.agentBoardView(failing), feed: failing, now, openBoard: () => {} } })), /暂时读不到会话看板/)
 })
 
-test('left sidebar entry opens 闲庭信步 in the main area; collapsed rail shows only the icon', async () => {
+test('main panel and its native sidebar panellist icon are registered together', async () => {
   const registered = {}
-  const panels = []
   const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   let withReact
   const fakeReact = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }), useRef: () => ({ current: null }), useState: (value) => [value, () => {}], useEffect: () => {} }
@@ -554,7 +574,7 @@ test('left sidebar entry opens 闲庭信步 in the main area; collapsed rail sho
   withReact.apply({
     effect: (action) => action(),
     uiSession: undefined, sessions: undefined, uiWorkspace: undefined,
-    layout: { selectPanel: (id) => panels.push(id) },
+    layout: { selectPanel: (id) => [] },
     sidebarRight: { mounted: { getSnapshot: () => undefined, subscribe: () => () => {} } },
     sidebarRightTabs: { register: () => () => {} },
     slots: { inject: (slot, register) => register(), register: (meta, component) => { registered[meta.name] = { meta, component }; return () => {} } }
@@ -563,17 +583,14 @@ test('left sidebar entry opens 闲庭信步 in the main area; collapsed rail sho
   assert.equal(main.meta.key, 'dsh-vibe-reader')
   assert.equal(main.meta.id, 'dsh-vibe-reader')
   assert.equal(main.meta.label, '闲庭信步')
-  const entry = registered['sidebar.footer.action']
+  const entry = registered['sidebar.panellist']
+  assert.equal(entry.meta.id, 'dsh-vibe-reader')
+  assert.equal(entry.meta.order, 50)
   assert.equal(entry.meta.label, '闲庭信步')
-  const wide = entry.component({ wide: true })
-  assert.equal(wide.props.className, 'dshx-entry')
-  assert.equal(wide.props.children.at(-1).props.children[0], '闲庭信步')
-  const rail = entry.component({ wide: false })
-  assert.equal(rail.props.className, 'dshx-entry dshx-rail')
-  assert.equal(rail.props.title, '闲庭信步')
-  assert.equal(rail.props.children.at(-1), null)
-  wide.props.onClick()
-  assert.deepEqual(panels, ['dsh-vibe-reader'])
+  assert.equal(registered['sidebar.footer.action'], undefined)
+  const icon = entry.component({ size: 16, active: false })
+  assert.equal(icon.type, 'svg')
+  assert.equal(icon.props.width, 16)
 })
 
 test('section author is shown only when it differs from the volume author', () => {

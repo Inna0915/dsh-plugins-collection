@@ -22,8 +22,7 @@ function loadClient(React, { ctx: services, window, document, fetch } = {}) {
   })
   const client = definition.factory((name) => {
     if (name === 'react') return React
-    assert.equal(name, '@deepseek-ai/dsh-client-ui-primitives')
-    return {}
+    throw new Error('unexpected client module: ' + name)
   })
   const registrations = new Map()
   const cleanups = []
@@ -49,7 +48,7 @@ function loadClient(React, { ctx: services, window, document, fetch } = {}) {
 
 const createElement = (type, props, ...children) => ({ type, props: props || {}, children: children.flat() })
 
-test('主页面与原生右栏分别注册，反复打开时复用当前会话的右栏标签，卸载时清理', () => {
+test('主页面注册到原生侧栏导航，反复打开时复用当前会话的右栏标签，卸载时清理', () => {
   const selected = []
   const actions = []
   const definitions = new Set()
@@ -70,25 +69,20 @@ test('主页面与原生右栏分别注册，反复打开时复用当前会话�
     }
   })
   try {
-    assert.deepEqual(Array.from(client.inject), ['slots', 'layout', 'sidebarRight', 'sidebarRightTabs'])
+    assert.deepEqual(Array.from(client.inject).sort(), ['sidebarRight', 'sidebarRightTabs', 'slots'])
     assert.equal(styles.size, 1)
     const main = registrations.get('main')
     assert.equal(main.component, client.BoardPanel)
     assert.equal(main.options.key, 'codex-monitor')
     assert.equal(main.options.id, main.options.key)
-    const entry = registrations.get('sidebar.footer.action')
-    for (const wide of [true, false]) {
-      const element = entry.component({ wide })
-      const button = element.type(element.props)
-      assert.equal(button.type, 'button')
-      assert.equal(button.props['aria-label'], '打开会话看板')
-      assert.equal(button.props['aria-haspopup'], undefined)
-      assert.equal(button.props.className, wide ? 'dshx-entry' : 'dshx-entry dshx-rail')
-      button.props.onClick()
-      button.props.onClick()
-    }
-    assert.deepEqual(selected, Array(4).fill(main.options.key))
-    selected.length = 0
+    const entry = registrations.get('sidebar.panellist')
+    assert.equal(entry.options.id, 'codex-monitor')
+    assert.equal(entry.options.order, 30)
+    assert.equal(entry.options.label, '会话看板')
+    assert.equal(registrations.has('sidebar.footer.action'), false)
+    const icon = entry.component({ size: 16, active: false })
+    assert.equal(icon.type, 'svg')
+    assert.equal(icon.props.width, 16)
     const [definition] = definitions
     assert.equal(definition.title(), '运行中的会话')
     assert.equal(registrations.get('sidebar.right.pane.tab').options.key, definition.id)
@@ -98,7 +92,6 @@ test('主页面与原生右栏分别注册，反复打开时复用当前会话�
     expanded = false
     button.props.onClick()
     assert.deepEqual(actions, [['open', definition.kind], ['expand'], ['expand'], ['focus', 'current-tab']])
-    assert.deepEqual(selected, [])
   } finally {
     dispose()
     assert.equal(styles.size, 0)

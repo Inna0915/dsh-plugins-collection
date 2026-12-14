@@ -26,3 +26,32 @@
 - `scripts/Check-DshCompatibility.ps1`：运行时 `0.3.0-rc.2`，仓库 6 个本地插件均 compatible，7 组客户端与 6 组宿主接口特征通过，`exemptionsUsed: false`。
 
 本次没有修改官方安装包，也没有启用版本豁免。页面刷新后调试探针残留的内存钩子会一并清除；插件本身已通过 HMR 生效。
+
+## 同日第二轮：入口与依赖收敛（当前状态）
+
+第一轮修复之后，继续在本地完成了入口与依赖收敛。以下内容取代上一节中关于六个插件共用样式消费者和入口位置的描述；上一节保留为历史记录。
+
+### 入口与共享源码
+
+- 四个全局主面板改由 DSH 0.3 原生 `sidebar.panellist` 承载：`dsh-project-package`（order 20）、`codex-monitor`（30）、`jira-flow`（40）、`dsh-vibe-reader`（50）。宿主负责导航行、图标尺寸、标签和选中态，插件只提供图标组件和面板本体。四者不再注册 `sidebar.footer.action`，消除了自绘入口在 `[data-slot-item]` 包装和宽窄侧栏下的布局维护。
+- 页脚 action 中本地插件只保留饭否午晚（可见摘要栏）和最近会话（不可见生命周期挂载）；其余为官方 `cordis-panel`。
+- 新增 `shared/sidebar-entry.js` + `shared/sidebar-entry.d.ts`，统一 `main` / `sidebar.panellist` / 页脚 action 的注册。构建型插件在构建时直接 import；三个手写单文件客户端由 `scripts/sync-sidebar-entry.mjs` 在标记处内联。共享源码没有变成运行期依赖。共享样式消费者缩减为 `meal-panel` 和 `dsh-sidebar-recents`，`scripts/sync-sidebar-style.mjs` 同步更新。
+- 会话看板、闲庭信步、最近会话移除对 `@deepseek-ai/dsh-client-ui-primitives` 的直接依赖：看板和闲庭改用本地 SVG/按钮，最近会话状态点改为本地 `.dsr-state-dot`（保留 reduced-motion 处理）；相关测试、构建 external 清单和 dist 检查桩同步清理。
+
+### 服务与 DOM 兼容
+
+- 最近会话优先使用 0.3 的 `useSessionStatus` 标准 prop，旧宿主回退到 `ctx.get('uiSession.sessionStatus')` / `uiSession.sessionStatus`。
+- 闲庭保留 `ctx.get` 状态读取，并用 `ctx.inject(['uiSession.sessionStatus'], ...)` 在服务晚激活时重新绑定 tracker；`createTracker` 增加 `setSource`。右侧栏 `mounted` 快照缺失时跳过会话跟随，不再抛错。
+- 任务看板新增 `src/client/host.ts` 兼容层，集中处理 Session binding 与右侧栏：`mounted` 缺失时回退当前 Session key，`openTabs` 缺失时按新标签打开；`openTab` 缺失时在切换主面板前给出明确错误。`composer.ts` 也通过 `currentBinding` 读取绑定。
+- 最近会话的 DOM chrome 优先查找 `data-sidebar-workspace-header`、`data-sidebar-list-area`，并优先匹配 `*_sectionLabel` / `*_searchSlot`；旧结构（`.root`、首个子元素、首个 span/div）以及 `[data-slot-item]` 包装仍作为回退。测试 fixture 同时覆盖稳定的 data-* 结构和旧结构。
+
+### 版本、清单与验证
+
+- `engines.dsh`：项目打包、闲庭改为 `>=0.3.0-rc.2`；会话看板、任务看板、饭否午晚补齐 `>=0.3.0-rc.2`；最近会话保留 `>=0.2.1-rc.3`，因为它的状态 prop 和 DOM 数据都有旧宿主回退。`dsh.manifestVersion: 1` 一并补齐。
+- 版本：项目打包 0.2.0、会话看板 0.7.0、闲庭信步 0.2.0、饭否午晚 1.0.1、最近会话 0.1.12。任务看板客户端入口已迁移，但本工作区仍有未提交的版本功能开发（CLI、Host、MCP 等），其版本号保持 0.1.8，没有改动这些既有文件中的发布字符串。因此 `docs/installation/latest.json` 等安装回执仍保留为上一次正式安装记录；本次是本地源码同步，没有重写 profile 包清单或安装记录。
+- `scripts/check-dsh-compatibility.cjs` 增加 `sidebar.panellist` 接口特征和 `>=0.3.0-rc.2` 准入断言，并保留最近会话旧宿主范围检查。
+- 新增 `scripts/Verify-LocalPlugins.ps1`：统一执行共享源同步检查、构建、六个插件的 Node 测试、0.3 兼容检查，以及 profile 中六个插件安装副本与源码的一致性比对。2026-12-14 实跑全部通过；项目打包 12/12、会话看板 93/93、任务看板 63/63（含新增入口注册测试）、闲庭 88/88、最近会话 25/25、饭否三个测试脚本通过。Python 引擎套件仍由各插件自带的 `verify.ps1` 单独执行，不在默认脚本内。
+- 饭否午晚浮层由底栏行宽（复用 12px 基础字号）改为独立可读面板：宽度在底栏宽度之上抬到 600–680px，并按视口收敛；标题/日期/餐次/按钮/日期胶囊/批量区同步放大，定位改为纯函数并补了布局测试。刷新客户端加载新 bundle 后，Windows UI Automation 读到浮层对话框为 600 CSS px 宽（150% 缩放下 900 物理像素），此前只能复用约 337 CSS px 的底栏宽度；会话视图已恢复，浮层保持展开。该调整仍属于 1.0.1 本地未提交批次，没有再次提升版本号。
+- 运行中页面（HMR 后）的实时 Slot 树：`sidebar.panellist` 全部 active，顺序为 plugins(0)、schedules(10)、dsh-project-package(20)、codex-monitor(30)、jira-flow(40)、dsh-vibe-reader(50)；`sidebar.footer.action` 本地只剩 sidebar-recents(20)、meal-panel(50)，与官方 cordis-panel 并列；`main` 中项目打包、会话看板、任务看板、闲庭信步四项均 active。
+- 用 Windows UI Automation 只读读取实际窗口：原生导航中可见「插件 / 项目打包 / 会话看板 / 任务看板 / 闲庭信步」五个条目，项目打包的旧自绘按钮「打开项目打包看板」已消失；底部只剩饭否午晚等页脚内容，工作区和最近会话列表正常渲染。
+- 项目打包、最近会话两个复制安装插件的 `package.json`、README 和 dist 已同步到 `~/.dsh/local-plugins`；`Verify-LocalPlugins.ps1` 的安装副本比对通过。其余插件经 junction 直接使用仓库源码。`Check-DshCompatibility.ps1` 在运行时 `0.3.0-rc.2` 下显示 6 个插件 compatible，7 组客户端 / 6 组宿主接口特征通过，`exemptionsUsed: false`。

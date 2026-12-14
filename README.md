@@ -49,7 +49,7 @@ pwsh -NoProfile -File scripts/Sync-Links.ps1 -Apply   # 修正指向错误或缺
 
 ## Desktop 升级兼容检查
 
-2026-12-14 已适配 Desktop **0.3.0-rc.2**（本地源码修复，版本号未变）：修复底部 action slot 在 `[data-slot-item]` 包装下横向挤压截断、最近会话读取 `uiSession.sessionStatus` 的注入访问错误、闲庭客户端同类启动错误；两个复制安装的插件已更新本地安装副本。详见 [0.3.0-rc.2 兼容记录](docs/compatibility-2026-12-14.md)。
+2026-12-14 已适配 Desktop **0.3.0-rc.2**：第一轮修复底部 action slot 在 `[data-slot-item]` 包装下的横向挤压、最近会话和闲庭读取 `uiSession.sessionStatus` 的注入访问错误；第二轮将项目打包 **0.2.0**、会话看板 **0.7.0**、闲庭信步 **0.2.0** 的主入口迁入原生 `sidebar.panellist`，饭否午晚 **1.0.1**、最近会话 **0.1.12** 改用共享构建期注册助手和本地状态点，任务看板的主入口也已迁入 `sidebar.panellist`。六个插件补齐或校准了 `engines.dsh`，主面板不再注册自定义页脚入口；`shared/sidebar-entry.js` 是构建期共享源。两个复制安装的插件已在本地同步。详见 [0.3.0-rc.2 兼容记录](docs/compatibility-2026-12-14.md)。
 
 2026-11-19 已适配 Desktop **0.2.2-rc.5** 并放宽版本限制：最近会话升级至 **0.1.11**（放宽 `engines.dsh` 为 `>=0.2.1-rc.3`，并新增 `workspace.picker.directoryFlow` 按需兼容垫片以恢复 `@iroha1145/dsh-modern-ui <= 0.1.22` 下缺失的「添加工作区」入口）、项目打包升级至 **0.1.9**（`>=0.2.1-rc.3`），小说阅读升级至 **0.1.1**（`>=0.2.2-rc.1`），见 [rc.5 兼容记录](docs/compatibility-2026-11-19.md)。
 
@@ -61,6 +61,14 @@ pwsh -NoProfile -File scripts/Sync-Links.ps1 -Apply   # 修正指向错误或缺
 pwsh -NoProfile -File scripts/Check-DshCompatibility.ps1
 ```
 
-该命令在 30 秒进程树时限内读取实际安装的 Desktop ASAR，调用官方版本准入检查并核对插件依赖的接口特征，不启动插件、不使用版本豁免。它会在版本声明或接口特征不匹配时失败，不能代替界面和业务测试。测试会话看板时使用 Desktop 自带的 Node 24；系统 Node 20 缺少 `node:sqlite`。
+兼容检查命令在 30 秒进程树时限内读取实际安装的 Desktop ASAR，调用官方版本准入检查并核对插件依赖的接口特征，不启动插件、不使用版本豁免。它会在版本声明或接口特征不匹配时失败，不能代替界面和业务测试。测试会话看板时使用 Desktop 自带的 Node 24；系统 Node 20 缺少 `node:sqlite`。
+
+统一执行共享源码检查、六个插件的 Node 测试、构建、接口特征和本地 profile 安装副本一致性检查：
+
+```powershell
+pwsh -NoProfile -File scripts/Verify-LocalPlugins.ps1
+```
+
+该脚本默认运行各插件的 Node 测试与构建；耗时的 Python 引擎套件仍由插件自带的 `verify.ps1` 运行。可用 `-SkipBuild`、`-SkipCompatibility`、`-SkipInstallCheck` 单独跳过相应步骤。
 
 启动时已被跳过的插件，修复安装后可能需要重新启动 DSH 才会加载；安装成功不等于当前宿主已经激活。可核对安装目录的 `runtime-status.json` 中版本、当前宿主 PID 和 `active`，再验收界面。

@@ -27,16 +27,25 @@ test('entry accepts the built lazy panel without reloading it (versions stay in 
   assert.equal(typeof loaded.PackagePanel,'function');
   assert.equal(scripts,0);
 });
-test('entry is directly above kanban and registers no scan/timer/panel script',()=>{
-  const entries=[];let selected;const cleanup=[];
-  const ctx={effect(fn){cleanup.push(fn());},slots:{inject(name,fn){return fn();},register(options,render){entries.push({options,render});return()=>{};}},layout:{selectPanel(id){selected=id;}}};
+test('uses the native sidebar panellist and registers no scan/timer/panel script',()=>{
+  const entries=[];const cleanup=[];
+  const ctx={effect(fn){cleanup.push(fn());},slots:{inject(name,fn){return fn();},register(options,render){entries.push({options,render});return()=>{};}},layout:{selectPanel(){}}};
   shell.apply(ctx);
-  const entry=entries.find(x=>x.options.name==='sidebar.footer.action');assert.equal(entry.options.order,-5);
+  assert.deepEqual(Array.from(shell.inject).sort(),['sessions','slots','uiWorkspace']);
+  const main=entries.find(x=>x.options.name==='main');
+  assert.equal(main.options.key,'dsh-project-package');
+  assert.equal(main.options.id,'dsh-project-package');
+  assert.equal(main.options.label,'项目打包');
+  const entry=entries.find(x=>x.options.name==='sidebar.panellist');
+  assert.equal(entry.options.id,'dsh-project-package');
+  assert.equal(entry.options.order,20);
+  assert.equal(entry.options.label,'项目打包');
+  assert.equal(entries.some(x=>x.options.name==='sidebar.footer.action'),false);
+  const icon=entry.render({size:16,active:false});
+  const svg=icon.type(icon.props);
+  assert.equal(svg.type,'svg');
+  assert.equal(svg.props.width,16);
   assert.equal(window.document.querySelectorAll('script').length,0);
-  const element=entry.render({wide:true});const button=element.type(element.props);
-  assert.equal(button.props.className,'dshx-entry','shared left-sidebar entry style (shared/sidebar.css)');
-  button.props.onClick();assert.equal(selected,'dsh-project-package');
-  const rail=entry.render({wide:false});assert.equal(rail.type(rail.props).props.className,'dshx-entry dshx-rail');
   cleanup.forEach(fn=>fn?.());
 });
 test('current project selection prefers exact path then owning reactor',()=>{

@@ -1,12 +1,15 @@
 import React from 'react';
-import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives';
 
-/** Reuse the host's indicator, animation, theme and reduced-motion behavior. */
+/**
+ * Local status indicator. DSH's own StateDot is a private Client primitive;
+ * this keeps the recents plugin independent from that package and honors the
+ * same semantic colors / reduced-motion behavior.
+ */
 export function ActivityIndicator({ activity }) {
   if (!activity) return null;
   return (
     <span className="dsr-activity" role="img" aria-label={activity.label} title={activity.label}>
-      <StateDot state={activity.state} />
+      <span className="dsr-state-dot" data-state={activity.state} aria-hidden="true" />
     </span>
   );
 }

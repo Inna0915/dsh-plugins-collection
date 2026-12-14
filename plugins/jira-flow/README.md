@@ -2,6 +2,8 @@
 
 Jira Story / Bug 工作台、可跨 agent 使用的 Skills、独立 CLI 与 MCP。DSH 看板和其他 agent 使用同一套 Jira 业务逻辑，凭证不进入 Skill 或任务包。
 
+客户端主入口使用 DSH 原生侧栏导航（`sidebar.panellist`），不再在页脚自绘入口；`engines.dsh` 要求 `>=0.3.0-rc.2`。
+
 ## 0.1.8 创建时上传图片与失败补传
 
 - `jira-create` 可在创建 Task/Bug/Story 时上传用户指定的截图；`jira-update-progress` 可给已有任务补充图片。CLI 使用可重复的 `--image`，MCP / DSH 使用 `imagePaths`；图片实际上传到 Jira 附件区，不自动改写正文。
